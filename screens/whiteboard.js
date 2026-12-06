@@ -159,14 +159,31 @@
   }
 
   async function render(ctx, boardId) {
+    if (typeof boardId === "string" && boardId.startsWith("mapa:")) return window.CorexScreens.mindmap.render(ctx, boardId.slice(5));
     if (boardId) return renderBoard(ctx, boardId);
     return renderList(ctx);
+  }
+
+  function isFounder(profile) {
+    return Boolean(profile && profile.role === "founder");
+  }
+
+  // Texto colado → mapa mental novo (docs/24-mapa-mental.md). Uma linha única no primeiro
+  // nível vira o tema central; várias linhas ficam como ramos de um tema com o nome dado.
+  async function createMindmapFromOutline(ctx, roots, fallbackName) {
+    const single = roots.length === 1;
+    const rootText = single ? roots[0].text : fallbackName;
+    const children = single ? roots[0].children : roots;
+    const id = await ctx.api.createMindmap(String(rootText).slice(0, 120), rootText);
+    window.CorexScreens.mindmap.queueOutline(id, children);
+    ctx.navigate("boards", "mapa:" + id);
   }
 
   async function renderList(ctx) {
     const { workspace, make, clear, api, toast, navigate, setTopbarActions, currentProfile } = ctx;
     clear(workspace);
-    const createButton = make("button", "button button-primary", "Novo quadro");
+    const founder = isFounder(currentProfile);
+    const createButton = make("button", "button " + (founder ? "button-secondary" : "button-primary"), "Novo quadro livre");
     createButton.type = "button";
     createButton.addEventListener("click", async () => {
       createButton.disabled = true;
@@ -178,7 +195,42 @@
         createButton.disabled = false;
       }
     });
-    setTopbarActions([createButton]);
+    const actions = [createButton];
+    if (founder) {
+      const mapButton = make("button", "button button-primary", "Novo mapa mental");
+      mapButton.type = "button";
+      mapButton.addEventListener("click", async () => {
+        mapButton.disabled = true;
+        try {
+          const id = await api.createMindmap("Mapa sem título", "Tema central");
+          navigate("boards", "mapa:" + id);
+        } catch (error) {
+          toast(error.message, "error");
+          mapButton.disabled = false;
+        }
+      });
+      actions.push(mapButton);
+      // Colar texto recuado na lista oferece criar um mapa com ele.
+      const onPaste = async (e) => {
+        const target = e.target;
+        if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+        const text = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
+        const outline = window.CorexOutline;
+        if (!outline || !outline.isStructured(text)) return;
+        e.preventDefault();
+        const parsed = outline.parse(text);
+        if (parsed.error) { toast(parsed.error, "error"); return; }
+        if (!window.confirm("Criar um mapa mental com as " + parsed.count + " linhas coladas?")) return;
+        try {
+          await createMindmapFromOutline(ctx, parsed.roots, "Mapa colado");
+        } catch (error) {
+          toast(error.message, "error");
+        }
+      };
+      document.addEventListener("paste", onPaste);
+      if (ctx.onLeave) ctx.onLeave(() => document.removeEventListener("paste", onPaste));
+    }
+    setTopbarActions(actions);
 
     const loading = make("div", "loading-state", "Carregando quadros…");
     workspace.appendChild(loading);
@@ -193,7 +245,9 @@
     clear(workspace);
     if (!boards.length) {
       const empty = make("div", "empty-state");
-      empty.append(make("h3", "", "Nenhum quadro ainda"), make("p", "", "Crie um quadro para organizar ideias com notas, formas e textos."));
+      empty.append(make("h3", "", "Nenhum quadro ainda"), make("p", "", founder
+        ? "Crie um quadro livre ou um mapa mental. Também dá para colar aqui um texto recuado e transformá-lo em mapa."
+        : "Crie um quadro para organizar ideias com notas, formas e textos."));
       workspace.appendChild(empty);
       return;
     }
@@ -202,22 +256,25 @@
       const card = make("article", "surface-card wb-board-card");
       const open = make("button", "wb-board-open");
       open.type = "button";
-      open.append(make("span", "wb-board-thumb", "▤"), make("strong", "", board.name), make("span", "wb-board-date", "Atualizado em " + formatDate(board.updated_at)));
-      open.addEventListener("click", () => navigate("boards", board.id));
+      const isMap = board.kind === "mapa";
+      open.append(make("span", "wb-board-thumb" + (isMap ? " is-map" : ""), isMap ? "✺" : "▤"), make("strong", "", board.name), make("span", "wb-board-date", "Atualizado em " + formatDate(board.updated_at)));
+      open.addEventListener("click", () => navigate("boards", isMap ? "mapa:" + board.id : board.id));
       card.appendChild(open);
       const isOwner = currentProfile && board.owner_id === currentProfile.user_id;
       const footer = make("div", "wb-board-footer");
-      footer.appendChild(make("span", "badge " + (isOwner ? "success" : "neutral"), isOwner ? "Seu quadro" : "Compartilhado"));
+      const tags = make("span", "wb-board-tags");
+      tags.append(make("span", "badge neutral", isMap ? "Mapa mental" : "Quadro livre"), make("span", "badge " + (isOwner ? "success" : "neutral"), isOwner ? (isMap ? "Seu mapa" : "Seu quadro") : "Compartilhado"));
+      footer.appendChild(tags);
       if (isOwner) {
         const remove = make("button", "button button-secondary wb-board-delete", "Excluir");
         remove.type = "button";
         remove.addEventListener("click", async () => {
-          if (!window.confirm("Excluir o quadro \"" + board.name + "\"? Esta ação não pode ser desfeita.")) return;
+          if (!window.confirm("Excluir " + (isMap ? "o mapa" : "o quadro") + " \"" + board.name + "\"? Esta ação não pode ser desfeita.")) return;
           remove.disabled = true;
           try {
             await api.deleteBoard(board.id);
             card.remove();
-            toast("Quadro excluído.");
+            toast(isMap ? "Mapa excluído." : "Quadro excluído.");
           } catch (error) {
             toast(error.message, "error");
             remove.disabled = false;
@@ -1536,6 +1593,7 @@
     if (!source.length) return;
     clipboard = clone(source);
     this.pasteCount = 0;
+    try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText("").catch(() => {}); } catch (_e) { /* sem acesso à área de transferência */ }
   };
 
   Board.prototype.cut = function () {
@@ -1781,7 +1839,110 @@
       this.insertImages(files, this.toWorld(rect.left + rect.width / 2, rect.top + rect.height / 2));
       return;
     }
+    const text = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
+    if (text && window.CorexOutline && window.CorexOutline.isStructured(text)) { this.askOutline(text); return; }
     this.paste();
+  };
+
+  Board.prototype.askOutline = function (text) {
+    const parsed = window.CorexOutline.parse(text);
+    if (parsed.error) { this.o.toast(parsed.error, "error"); return; }
+    if (!parsed.roots.length) return;
+    const rect = this.stage.getBoundingClientRect();
+    const pointer = this.lastPointer && this.lastPointer.x >= rect.left && this.lastPointer.x <= rect.right && this.lastPointer.y >= rect.top && this.lastPointer.y <= rect.bottom
+      ? this.lastPointer : { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    const point = this.toWorld(pointer.x, pointer.y);
+    if (this.outlineDialog) this.outlineDialog.remove();
+    const dialog = this.make("div", "wb-panel wb-outline-dialog");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-label", "Transformar texto colado");
+    dialog.append(this.make("p", "wb-outline-title", "Transformar o texto colado em:"), this.make("p", "wb-outline-count", parsed.count + (parsed.count === 1 ? " linha" : " linhas")));
+    const row = this.make("div", "wb-outline-actions");
+    const close = () => { dialog.remove(); this.outlineDialog = null; this.stage.focus({ preventScroll: true }); };
+    if (isFounder(this.o.currentProfile)) {
+      const map = this.make("button", "button button-primary", "Mapa mental");
+      map.type = "button";
+      map.addEventListener("click", async () => {
+        map.disabled = true;
+        try {
+          await createMindmapFromOutline(this.o.ctx, parsed.roots, this.boardName);
+        } catch (error) {
+          this.o.toast(error.message, "error");
+          map.disabled = false;
+        }
+      });
+      row.appendChild(map);
+    }
+    const structure = this.make("button", "button " + (isFounder(this.o.currentProfile) ? "button-secondary" : "button-primary"), "Estrutura no quadro");
+    structure.type = "button";
+    structure.addEventListener("click", () => { close(); this.insertOutlineStructure(parsed.roots, point); });
+    const cancel = this.make("button", "button button-secondary", "Cancelar");
+    cancel.type = "button";
+    cancel.addEventListener("click", close);
+    row.append(structure, cancel);
+    dialog.appendChild(row);
+    dialog.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") close(); });
+    this.root.appendChild(dialog);
+    this.outlineDialog = dialog;
+    (row.firstChild || structure).focus();
+  };
+
+  // Desenha a árvore da esquerda para a direita a partir do ponto da colagem:
+  // uma caixa por linha e um conector do pai para cada filho.
+  Board.prototype.insertOutlineStructure = function (roots, origin) {
+    const WIDTH = 240;
+    const H_GAP = 64;
+    const V_GAP = 20;
+    const measure = document.createElement("canvas").getContext("2d");
+    measure.font = "18px \"DM Sans\", sans-serif";
+    const heightOf = (value) => {
+      const words = String(value).split(/\s+/);
+      const max = WIDTH * 0.8;
+      let lines = 1;
+      let line = "";
+      words.forEach((word) => {
+        const next = line ? line + " " + word : word;
+        if (measure.measureText(next).width > max && line) { lines += 1; line = word; }
+        else line = next;
+      });
+      return Math.max(64, Math.ceil((lines * 22.5) / 0.8) + 8);
+    };
+    const fills = ["#0d1b2e", "#cfe6ff", "#ffffff"];
+    const objects = [];
+    let z = this.maxZ();
+    const now = new Date().toISOString();
+    const make = (type, x, y, w, h, props) => {
+      z += 1;
+      return { id: uuid(), type, x, y, width: w, height: h, rotation: 0, zIndex: z, locked: false, props, createdBy: this.userId, createdAt: now, updatedAt: now };
+    };
+    const span = (item) => {
+      item.h = heightOf(item.text);
+      if (!item.children.length) { item.span = item.h; return item.span; }
+      const total = item.children.reduce((sum, child) => sum + span(child), 0) + V_GAP * (item.children.length - 1);
+      item.span = Math.max(item.h, total);
+      return item.span;
+    };
+    const place = (item, level, top, parentId) => {
+      const y = top + item.span / 2 - item.h / 2;
+      const fill = fills[Math.min(level, 2)];
+      const shape = make("shape", origin.x + level * (WIDTH + H_GAP), y, WIDTH, item.h, {
+        shape: "rect", fill, stroke: "#0d1b2e", strokeWidth: 2, strokeStyle: "solid", text: item.text, textColor: level === 0 ? "#ffffff" : "#0d1b2e",
+      });
+      objects.push(shape);
+      if (parentId) {
+        objects.push(make("connector", 0, 0, 1, 1, {
+          start: { id: parentId, side: "right", x: 0, y: 0 }, end: { id: shape.id, side: "left", x: 0, y: 0 },
+          routing: "curved", startHead: "none", endHead: "arrow", color: "#6b7a90", strokeWidth: 2, label: "",
+        }));
+      }
+      let cursor = top + (item.span - (item.children.reduce((sum, child) => sum + child.span, 0) + V_GAP * Math.max(item.children.length - 1, 0))) / 2;
+      item.children.forEach((child) => { place(child, level + 1, cursor, shape.id); cursor += child.span + V_GAP; });
+    };
+    let top = origin.y;
+    roots.forEach((item) => { span(item); place(item, 0, top, null); top += item.span + V_GAP * 2; });
+    this.addObjects(objects, true);
+    this.setTool("select");
+    this.fitSelection();
   };
 
   // Conector
@@ -2080,6 +2241,7 @@
   };
 
   Board.prototype.onPointerMove = function (e) {
+    this.lastPointer = { x: e.clientX, y: e.clientY };
     if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const g = this.gesture;
     if (!g) return;

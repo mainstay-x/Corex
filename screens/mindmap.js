@@ -1,0 +1,1450 @@
+(function () {
+  "use strict";
+  window.CorexScreens = window.CorexScreens || {};
+
+  // Mapa mental (docs/24-mapa-mental.md, Fase A). Os tópicos ficam em corex_mindmap_nodes;
+  // a posição de cada tópico é sempre calculada pelo layout automático.
+
+  const MIN_ZOOM = 0.25;
+  const MAX_ZOOM = 4;
+  const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+  const HISTORY_LIMIT = 200;
+  const SAVE_DELAY = 1000;
+  const MAX_NODES = 2000;
+  const TEXT_LIMIT = 300;
+  const NOTE_LIMIT = 5000;
+  const H_GAP = 56;
+  const V_GAP = 12;
+  const V_GAP_ROOT = 22;
+  const ROOT_COLOR = "#0d1b2e";
+  const BRANCH_COLORS = ["#0878e8", "#1f9d55", "#f08c00", "#e03131", "#9c36b5", "#0e9aa7", "#6b7a90"];
+  const MARKERS = {
+    priority: [
+      { value: 1, label: "Prioridade 1", glyph: "1" },
+      { value: 2, label: "Prioridade 2", glyph: "2" },
+      { value: 3, label: "Prioridade 3", glyph: "3" },
+    ],
+    status: [
+      { value: "todo", label: "A fazer", glyph: "☐" },
+      { value: "done", label: "Feito", glyph: "✓" },
+      { value: "blocked", label: "Bloqueado", glyph: "⛔" },
+    ],
+    flag: [
+      { value: "star", label: "Estrela", glyph: "★" },
+      { value: "alert", label: "Alerta", glyph: "⚠" },
+      { value: "question", label: "Dúvida", glyph: "?" },
+    ],
+  };
+  const MARKER_TITLES = { priority: "Prioridade", status: "Situação", flag: "Destaque" };
+  const SYNC_LABELS = { saved: "Salvo", saving: "Salvando…", offline: "Sem conexão", error: "Erro ao salvar" };
+
+  function uuid() {
+    if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+    const bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+    return hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-" + hex.slice(12, 16) + "-" + hex.slice(16, 20) + "-" + hex.slice(20);
+  }
+
+  function clone(value) {
+    return value === null || value === undefined ? null : JSON.parse(JSON.stringify(value));
+  }
+
+  function clamp(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+  }
+
+  function svgEl(tag, attrs) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    Object.entries(attrs || {}).forEach(([key, value]) => node.setAttribute(key, String(value)));
+    return node;
+  }
+
+  function cleanText(value, limit) {
+    return String(value || "").replace(/\s+/g, " ").trim().slice(0, limit);
+  }
+
+  function fromRow(row) {
+    return {
+      id: row.id,
+      parentId: row.parent_id || null,
+      sortOrder: Number(row.sort_order) || 0,
+      side: row.side || null,
+      text: row.text || "",
+      note: row.note || null,
+      color: row.color || null,
+      bold: Boolean(row.bold),
+      collapsed: Boolean(row.collapsed),
+      markers: row.markers && typeof row.markers === "object" ? row.markers : {},
+    };
+  }
+
+  function toRow(boardId, node) {
+    return {
+      id: node.id,
+      board_id: boardId,
+      parent_id: node.parentId,
+      sort_order: node.sortOrder,
+      side: node.parentId ? node.side : null,
+      text: node.text,
+      note: node.note,
+      color: node.color,
+      bold: node.bold,
+      collapsed: node.collapsed,
+      markers: node.markers || {},
+    };
+  }
+
+  function newNode(parentId, sortOrder, fields) {
+    return Object.assign({ id: uuid(), parentId, sortOrder, side: null, text: "", note: null, color: null, bold: false, collapsed: false, markers: {} }, fields || {});
+  }
+
+  // Texto colado na lista ou num quadro livre: os tópicos entram no mapa novo ao abrir.
+  const queuedOutlines = new Map();
+
+  function queueOutline(boardId, roots) {
+    if (roots && roots.length) queuedOutlines.set(boardId, roots);
+  }
+
+  async function render(ctx, boardId) {
+    const { workspace, make, clear, api, navigate, onLeave } = ctx;
+    clear(workspace);
+    workspace.appendChild(make("div", "loading-state", "Abrindo mapa…"));
+    let data;
+    try {
+      data = await api.getMindmap(boardId);
+    } catch (error) {
+      clear(workspace);
+      const empty = make("div", "empty-state");
+      const back = make("button", "button button-secondary", "Voltar aos quadros");
+      back.type = "button";
+      back.addEventListener("click", () => navigate("boards"));
+      empty.append(make("p", "", error.message), back);
+      workspace.appendChild(empty);
+      return;
+    }
+    clear(workspace);
+    workspace.classList.add("wb-mode");
+    const map = new MindMap({ ctx, data, boardId });
+    workspace.appendChild(map.root);
+    map.mount();
+    onLeave(() => {
+      map.destroy();
+      workspace.classList.remove("wb-mode");
+    });
+  }
+
+  function MindMap(options) {
+    this.o = options;
+    this.ctx = options.ctx;
+    this.make = options.ctx.make;
+    this.api = options.ctx.api;
+    this.boardId = options.boardId;
+    this.boardName = options.data.board.name;
+    this.role = options.data.role || "viewer";
+    this.canEdit = this.role === "owner" || this.role === "editor";
+    this.nodes = new Map();
+    options.data.nodes.forEach((row) => { const node = fromRow(row); this.nodes.set(node.id, node); });
+    const vp = options.data.viewport;
+    this.view = vp ? { x: Number(vp.x), y: Number(vp.y), zoom: clamp(Number(vp.zoom) || 1, MIN_ZOOM, MAX_ZOOM) } : null;
+    this.kids = new Map();
+    this.pos = new Map();
+    this.els = new Map();
+    this.selected = null;
+    this.editing = null;
+    this.history = [];
+    this.future = [];
+    this.dirty = new Set();
+    this.saving = false;
+    this.saveTimer = null;
+    this.viewTimer = null;
+    this.sync = navigator.onLine ? "saved" : "offline";
+    this.press = null;
+    this.drag = null;
+    this.pan = null;
+    this.spaceDown = false;
+    this.listeners = [];
+    this.pendingKey = "corex-mindmap-pending-" + this.boardId;
+    this.loadPending();
+    this.build();
+  }
+
+  MindMap.prototype.on = function (target, type, handler, opts) {
+    target.addEventListener(type, handler, opts);
+    this.listeners.push(() => target.removeEventListener(type, handler, opts));
+  };
+
+  // Estrutura da árvore
+
+  MindMap.prototype.rootId = function () {
+    for (const node of this.nodes.values()) if (!node.parentId) return node.id;
+    return null;
+  };
+
+  MindMap.prototype.index = function () {
+    this.kids = new Map();
+    this.nodes.forEach((node) => {
+      if (!node.parentId) return;
+      if (!this.kids.has(node.parentId)) this.kids.set(node.parentId, []);
+      this.kids.get(node.parentId).push(node.id);
+    });
+    this.kids.forEach((list) => list.sort((a, b) => this.nodes.get(a).sortOrder - this.nodes.get(b).sortOrder));
+  };
+
+  MindMap.prototype.children = function (id) {
+    return this.kids.get(id) || [];
+  };
+
+  MindMap.prototype.visibleChildren = function (id) {
+    const node = this.nodes.get(id);
+    if (!node || (node.collapsed && node.parentId)) return [];
+    return this.children(id);
+  };
+
+  MindMap.prototype.depth = function (id) {
+    let depth = 0;
+    let node = this.nodes.get(id);
+    while (node && node.parentId) { depth += 1; node = this.nodes.get(node.parentId); }
+    return depth;
+  };
+
+  MindMap.prototype.topAncestor = function (id) {
+    let node = this.nodes.get(id);
+    while (node && node.parentId && this.nodes.get(node.parentId) && this.nodes.get(node.parentId).parentId) node = this.nodes.get(node.parentId);
+    return node;
+  };
+
+  MindMap.prototype.sideOf = function (id) {
+    const node = this.nodes.get(id);
+    if (!node || !node.parentId) return "center";
+    const top = this.topAncestor(id);
+    return top && top.side === "left" ? "left" : "right";
+  };
+
+  MindMap.prototype.descendants = function (id) {
+    const out = [];
+    const walk = (current) => this.children(current).forEach((child) => { out.push(child); walk(child); });
+    walk(id);
+    return out;
+  };
+
+  MindMap.prototype.colorOf = function (id) {
+    let node = this.nodes.get(id);
+    if (!node || !node.parentId) return ROOT_COLOR;
+    while (node) {
+      if (node.color) return node.color;
+      const parent = this.nodes.get(node.parentId);
+      if (!parent || !parent.parentId) {
+        const index = this.children(node.parentId).indexOf(node.id);
+        return BRANCH_COLORS[Math.max(index, 0) % BRANCH_COLORS.length];
+      }
+      node = parent;
+    }
+    return BRANCH_COLORS[0];
+  };
+
+  MindMap.prototype.nextBranchColor = function () {
+    const root = this.rootId();
+    return BRANCH_COLORS[this.children(root).length % BRANCH_COLORS.length];
+  };
+
+  MindMap.prototype.balancedSide = function () {
+    const root = this.rootId();
+    const weight = { left: 0, right: 0 };
+    this.children(root).forEach((id) => {
+      const side = this.nodes.get(id).side === "left" ? "left" : "right";
+      weight[side] += 1 + this.descendants(id).length;
+    });
+    return weight.left < weight.right ? "left" : "right";
+  };
+
+  // Irmãos no mesmo lado (os filhos do tema central se dividem em esquerda e direita).
+  MindMap.prototype.siblings = function (id) {
+    const node = this.nodes.get(id);
+    if (!node || !node.parentId) return [id];
+    const list = this.children(node.parentId);
+    const parent = this.nodes.get(node.parentId);
+    if (parent.parentId) return list;
+    const side = this.sideOf(id);
+    return list.filter((other) => this.sideOf(other) === side);
+  };
+
+  MindMap.prototype.orderBetween = function (parentId, beforeId, afterId) {
+    const a = beforeId ? this.nodes.get(beforeId).sortOrder : null;
+    const b = afterId ? this.nodes.get(afterId).sortOrder : null;
+    if (a === null && b === null) return 1;
+    if (a === null) return b - 1;
+    if (b === null) return a + 1;
+    if (Math.abs(b - a) < 1e-6) {
+      // Ordem muito apertada: renumera os irmãos antes de inserir.
+      this.children(parentId).forEach((id, i) => { this.nodes.get(id).sortOrder = (i + 1) * 1024; });
+      return (this.nodes.get(beforeId).sortOrder + this.nodes.get(afterId).sortOrder) / 2;
+    }
+    return (a + b) / 2;
+  };
+
+  // Histórico: cada ação compara o antes e o depois de todos os tópicos.
+
+  MindMap.prototype.snapshot = function () {
+    const snap = new Map();
+    this.nodes.forEach((node, id) => snap.set(id, JSON.stringify(node)));
+    return snap;
+  };
+
+  MindMap.prototype.commit = function (snap, label) {
+    const before = new Map();
+    const after = new Map();
+    const ids = new Set([...snap.keys(), ...this.nodes.keys()]);
+    ids.forEach((id) => {
+      const old = snap.has(id) ? snap.get(id) : null;
+      const current = this.nodes.has(id) ? JSON.stringify(this.nodes.get(id)) : null;
+      if (old !== current) {
+        before.set(id, old ? JSON.parse(old) : null);
+        after.set(id, current ? JSON.parse(current) : null);
+      }
+    });
+    if (!before.size) { this.renderAll(); return null; }
+    const entry = { before, after, label: label || null };
+    this.history.push(entry);
+    if (this.history.length > HISTORY_LIMIT) this.history.shift();
+    this.future = [];
+    this.markDirty(after.keys());
+    this.renderAll();
+    this.updateHistoryButtons();
+    return entry;
+  };
+
+  MindMap.prototype.change = function (mutate, label) {
+    if (!this.canEdit) return null;
+    const snap = this.snapshot();
+    mutate();
+    this.index();
+    return this.commit(snap, label);
+  };
+
+  MindMap.prototype.applyStates = function (states) {
+    states.forEach((value, id) => {
+      if (value) this.nodes.set(id, clone(value));
+      else this.nodes.delete(id);
+    });
+    this.markDirty(states.keys());
+    this.index();
+    if (this.selected && !this.nodes.has(this.selected)) this.selected = this.rootId();
+    this.renderAll();
+  };
+
+  MindMap.prototype.undo = function () {
+    if (!this.canEdit) return;
+    this.finishEditing();
+    const entry = this.history.pop();
+    if (!entry) return;
+    this.future.push(entry);
+    this.applyStates(entry.before);
+    this.updateHistoryButtons();
+  };
+
+  MindMap.prototype.redo = function () {
+    if (!this.canEdit) return;
+    this.finishEditing();
+    const entry = this.future.pop();
+    if (!entry) return;
+    this.history.push(entry);
+    this.applyStates(entry.after);
+    this.updateHistoryButtons();
+  };
+
+  MindMap.prototype.updateHistoryButtons = function () {
+    this.undoButton.disabled = !this.history.length;
+    this.redoButton.disabled = !this.future.length;
+  };
+
+  // Salvamento (mesmo modelo dos Quadros: fila local e envio 1 s após a última alteração)
+
+  MindMap.prototype.loadPending = function () {
+    let pending = null;
+    try { pending = JSON.parse(window.localStorage.getItem(this.pendingKey) || "null"); } catch (_e) { pending = null; }
+    if (!pending) return;
+    Object.values(pending.upserts || {}).forEach((row) => { const node = fromRow(row); this.nodes.set(node.id, node); this.dirty.add(node.id); });
+    (pending.deletes || []).forEach((id) => { this.nodes.delete(id); this.dirty.add(id); });
+  };
+
+  MindMap.prototype.storePending = function () {
+    const upserts = {};
+    const deletes = [];
+    this.dirty.forEach((id) => {
+      const node = this.nodes.get(id);
+      if (node) upserts[id] = toRow(this.boardId, node);
+      else deletes.push(id);
+    });
+    try {
+      if (!deletes.length && !Object.keys(upserts).length) window.localStorage.removeItem(this.pendingKey);
+      else window.localStorage.setItem(this.pendingKey, JSON.stringify({ upserts, deletes }));
+    } catch (_e) {
+      // Sem armazenamento local, a fila fica só em memória.
+    }
+  };
+
+  MindMap.prototype.markDirty = function (ids) {
+    if (!this.canEdit) return;
+    for (const id of ids) this.dirty.add(id);
+    this.storePending();
+    this.setSync(navigator.onLine ? "saving" : "offline");
+    this.scheduleSave(SAVE_DELAY);
+  };
+
+  MindMap.prototype.scheduleSave = function (delay) {
+    window.clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => this.flush(), delay);
+  };
+
+  MindMap.prototype.flush = async function () {
+    if (this.saving || !this.dirty.size) return;
+    if (!navigator.onLine) { this.setSync("offline"); return; }
+    if (this.editing) { this.scheduleSave(SAVE_DELAY); return; }
+    const ids = [...this.dirty];
+    this.dirty.clear();
+    const upserts = [];
+    const deletes = [];
+    ids.forEach((id) => {
+      const node = this.nodes.get(id);
+      if (node) upserts.push(toRow(this.boardId, node));
+      else deletes.push(id);
+    });
+    this.saving = true;
+    this.setSync("saving");
+    try {
+      await this.api.saveMindmapNodes(upserts, deletes);
+      this.saving = false;
+      this.storePending();
+      if (this.dirty.size) this.scheduleSave(SAVE_DELAY);
+      else this.setSync("saved");
+    } catch (error) {
+      this.saving = false;
+      ids.forEach((id) => this.dirty.add(id));
+      this.storePending();
+      if (this.sync !== "error" && navigator.onLine) this.ctx.toast(error.message, "error");
+      this.setSync(navigator.onLine ? "error" : "offline");
+      this.scheduleSave(5000);
+    }
+  };
+
+  MindMap.prototype.setSync = function (state) {
+    this.sync = state;
+    if (!this.canEdit) { this.syncBadge.textContent = "Somente leitura"; this.syncBadge.dataset.state = "readonly"; return; }
+    this.syncBadge.textContent = SYNC_LABELS[state];
+    this.syncBadge.dataset.state = state;
+  };
+
+  MindMap.prototype.scheduleViewportSave = function () {
+    window.clearTimeout(this.viewTimer);
+    this.viewTimer = window.setTimeout(() => this.saveViewport(), SAVE_DELAY);
+  };
+
+  MindMap.prototype.saveViewport = function () {
+    if (!navigator.onLine || !this.view) return;
+    this.api.saveBoardViewport(this.boardId, this.view).catch(() => {});
+  };
+
+  // Montagem da tela
+
+  MindMap.prototype.iconButton = function (icon, title, handler) {
+    const button = this.make("button", "wb-icon-button", icon);
+    button.type = "button";
+    button.title = title;
+    button.setAttribute("aria-label", title);
+    button.addEventListener("click", handler);
+    return button;
+  };
+
+  MindMap.prototype.build = function () {
+    const make = this.make;
+    this.root = make("div", "wb-root mm-app");
+    this.stage = make("div", "wb-stage mm-stage");
+    this.stage.tabIndex = 0;
+    this.stage.setAttribute("role", "application");
+    this.stage.setAttribute("aria-label", "Mapa mental");
+    this.world = make("div", "mm-world");
+    this.links = svgEl("svg", { class: "mm-links", width: 1, height: 1 });
+    this.layer = make("div", "mm-nodes");
+    this.world.append(this.links, this.layer);
+    this.stage.appendChild(this.world);
+    this.root.appendChild(this.stage);
+
+    const header = make("div", "wb-panel wb-header");
+    const back = make("button", "wb-icon-button", "←");
+    back.type = "button";
+    back.title = "Voltar aos quadros";
+    back.addEventListener("click", () => this.ctx.navigate("boards"));
+    this.nameButton = make("button", "wb-name", this.boardName);
+    this.nameButton.type = "button";
+    this.nameButton.title = this.canEdit ? "Renomear mapa" : this.boardName;
+    if (this.canEdit) this.nameButton.addEventListener("click", () => this.editName());
+    this.syncBadge = make("span", "wb-sync");
+    header.append(back, make("span", "badge neutral mm-kind", "Mapa mental"), this.nameButton, this.syncBadge);
+
+    const historyPanel = make("div", "wb-panel wb-history");
+    this.undoButton = this.iconButton("↶", "Desfazer (Ctrl+Z)", () => this.undo());
+    this.redoButton = this.iconButton("↷", "Refazer (Ctrl+Y)", () => this.redo());
+    historyPanel.append(this.undoButton, this.redoButton);
+    if (!this.canEdit) historyPanel.hidden = true;
+
+    this.bar = make("div", "wb-panel wb-toolbar mm-bar");
+    this.popover = make("div", "wb-panel mm-popover");
+    this.popover.hidden = true;
+
+    const zoomPanel = make("div", "wb-panel wb-zoom");
+    const zoomOut = this.iconButton("−", "Diminuir zoom (Ctrl+-)", () => this.stepZoom(-1));
+    this.zoomLabel = make("span", "wb-zoom-label mm-zoom-label", "100%");
+    const zoomIn = this.iconButton("+", "Aumentar zoom (Ctrl+=)", () => this.stepZoom(1));
+    const center = this.iconButton("◎", "Centralizar no tema (Ctrl+0)", () => this.centerRoot());
+    const fit = this.iconButton("⤢", "Enquadrar o mapa", () => this.fitAll());
+    zoomPanel.append(zoomOut, this.zoomLabel, zoomIn, center, fit);
+
+    this.root.append(header, historyPanel, this.bar, this.popover, zoomPanel);
+  };
+
+  MindMap.prototype.mount = function () {
+    this.index();
+    this.on(this.stage, "pointerdown", (e) => this.onPointerDown(e));
+    this.on(window, "pointermove", (e) => this.onPointerMove(e));
+    this.on(window, "pointerup", (e) => this.onPointerUp(e));
+    this.on(window, "pointercancel", (e) => this.onPointerUp(e));
+    this.on(this.stage, "wheel", (e) => this.onWheel(e), { passive: false });
+    this.on(this.stage, "dblclick", (e) => this.onDoubleClick(e));
+    this.on(document, "keydown", (e) => this.onKeyDown(e));
+    this.on(document, "keyup", (e) => { if (e.key === " ") { this.spaceDown = false; this.stage.classList.remove("is-space"); } });
+    this.on(document, "paste", (e) => this.onPaste(e));
+    this.on(document, "pointerdown", (e) => {
+      if (!this.popover.contains(e.target) && !this.bar.contains(e.target)) this.popover.hidden = true;
+    });
+    this.on(window, "online", () => { this.setSync(this.dirty.size ? "saving" : "saved"); this.scheduleSave(0); });
+    this.on(window, "offline", () => this.setSync("offline"));
+    this.on(window, "resize", () => this.updateView(true));
+    this.on(window, "beforeunload", () => this.storePending());
+    this.renderAll();
+    if (!this.view) {
+      const rect = this.stage.getBoundingClientRect();
+      this.view = { x: -rect.width / 2, y: -rect.height / 2, zoom: 1 };
+      this.centerRoot(true);
+    }
+    this.updateView(true);
+    this.updateHistoryButtons();
+    this.setSync(this.sync);
+    if (this.dirty.size) this.scheduleSave(0);
+    const root = this.rootId();
+    this.select(root);
+    this.stage.focus({ preventScroll: true });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (this.root.isConnected && !this.editing) this.renderAll(); });
+    const queued = queuedOutlines.get(this.boardId);
+    queuedOutlines.delete(this.boardId);
+    if (queued && this.canEdit && root) {
+      this.insertOutline(root, queued);
+      this.select(root);
+      this.fitAll();
+      return;
+    }
+    // Mapa recém-criado: o tema central já abre em edição.
+    if (this.canEdit && this.nodes.size === 1 && root) this.startEditing(root, { selectAll: true });
+  };
+
+  MindMap.prototype.destroy = function () {
+    this.finishEditing();
+    this.listeners.splice(0).forEach((off) => off());
+    window.clearTimeout(this.viewTimer);
+    this.saveViewport();
+    window.clearTimeout(this.saveTimer);
+    if (this.dirty.size) { this.storePending(); this.flush(); }
+  };
+
+  MindMap.prototype.editName = function () {
+    const input = this.make("input", "wb-name-input");
+    input.value = this.boardName;
+    input.maxLength = 120;
+    this.nameButton.replaceWith(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = async (save) => {
+      if (done) return;
+      done = true;
+      const value = input.value.trim();
+      input.replaceWith(this.nameButton);
+      if (!save || !value || value === this.boardName) return;
+      const previous = this.boardName;
+      this.boardName = value;
+      this.nameButton.textContent = value;
+      try {
+        await this.api.renameBoard(this.boardId, value);
+      } catch (error) {
+        this.boardName = previous;
+        this.nameButton.textContent = previous;
+        this.ctx.toast(error.message, "error");
+      }
+    };
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") finish(true);
+      if (e.key === "Escape") finish(false);
+    });
+    input.addEventListener("blur", () => finish(true));
+  };
+
+  // Desenho
+
+  MindMap.prototype.nodeElement = function (id) {
+    let el = this.els.get(id);
+    if (el) return el;
+    el = this.make("div", "mm-node");
+    el.dataset.id = id;
+    el.setAttribute("role", "treeitem");
+    const markers = this.make("span", "mm-markers");
+    const text = this.make("span", "mm-text");
+    const note = this.make("button", "mm-note-icon", "≡");
+    note.type = "button";
+    note.title = "Nota do tópico";
+    note.tabIndex = -1;
+    note.addEventListener("pointerdown", (e) => e.stopPropagation());
+    note.addEventListener("click", (e) => { e.stopPropagation(); this.select(id); this.openNote(id); });
+    const toggle = this.make("button", "mm-toggle");
+    toggle.type = "button";
+    toggle.tabIndex = -1;
+    toggle.addEventListener("pointerdown", (e) => e.stopPropagation());
+    toggle.addEventListener("click", (e) => { e.stopPropagation(); this.toggleCollapse(id); });
+    const add = this.make("button", "mm-add", "+");
+    add.type = "button";
+    add.tabIndex = -1;
+    add.title = "Adicionar tópico filho (Tab)";
+    add.addEventListener("pointerdown", (e) => e.stopPropagation());
+    add.addEventListener("click", (e) => { e.stopPropagation(); this.addChild(id); });
+    el.append(markers, text, note, toggle, add);
+    el._parts = { markers, text, note, toggle, add };
+    this.layer.appendChild(el);
+    this.els.set(id, el);
+    return el;
+  };
+
+  MindMap.prototype.paintNode = function (id) {
+    const node = this.nodes.get(id);
+    const el = this.nodeElement(id);
+    const parts = el._parts;
+    const depth = this.depth(id);
+    const side = this.sideOf(id);
+    const kids = this.children(id);
+    el.className = "mm-node " + (depth === 0 ? "mm-root" : depth === 1 ? "mm-l1" : "mm-ln");
+    el.classList.toggle("is-bold", node.bold);
+    el.classList.toggle("is-selected", this.selected === id);
+    el.classList.toggle("is-editing", Boolean(this.editing && this.editing.id === id));
+    el.classList.toggle("has-toggle", Boolean(kids.length && depth > 0));
+    el.dataset.side = side;
+    el.style.setProperty("--mm-color", this.colorOf(id));
+    el.setAttribute("aria-label", node.text || "Tópico sem texto");
+    if (!(this.editing && this.editing.id === id)) parts.text.textContent = node.text;
+    parts.text.classList.toggle("is-empty", !node.text);
+    parts.markers.textContent = "";
+    ["priority", "status", "flag"].forEach((group) => {
+      const value = node.markers && node.markers[group];
+      if (value === undefined || value === null) return;
+      const def = MARKERS[group].find((item) => item.value === value);
+      if (!def) return;
+      const chip = this.make("span", "mm-marker mm-" + group + "-" + value, def.glyph);
+      chip.title = def.label;
+      parts.markers.appendChild(chip);
+    });
+    parts.markers.hidden = !parts.markers.childNodes.length;
+    parts.note.hidden = !node.note;
+    parts.toggle.hidden = !(kids.length && depth > 0);
+    if (kids.length) {
+      parts.toggle.classList.toggle("is-open", !node.collapsed);
+      parts.toggle.textContent = node.collapsed ? String(this.descendants(id).length) : "−";
+      parts.toggle.title = node.collapsed ? "Expandir ramo (Espaço)" : "Recolher ramo (Espaço)";
+    }
+    parts.add.hidden = !(this.canEdit && this.selected === id && !this.editing);
+  };
+
+  MindMap.prototype.renderAll = function () {
+    this.index();
+    const visible = new Set();
+    const root = this.rootId();
+    const walk = (id) => {
+      visible.add(id);
+      this.visibleChildren(id).forEach(walk);
+    };
+    if (root) walk(root);
+    this.els.forEach((el, id) => {
+      if (!visible.has(id)) { el.remove(); this.els.delete(id); }
+    });
+    visible.forEach((id) => this.paintNode(id));
+    this.layout(visible);
+    this.renderBar();
+  };
+
+  MindMap.prototype.layout = function (visibleSet) {
+    const root = this.rootId();
+    if (!root) return;
+    const visible = visibleSet || new Set(this.els.keys());
+    const size = new Map();
+    visible.forEach((id) => {
+      const el = this.els.get(id);
+      size.set(id, { w: el.offsetWidth, h: el.offsetHeight });
+    });
+    const sub = new Map();
+    const subtree = (id) => {
+      const kids = this.visibleChildren(id);
+      const own = size.get(id).h;
+      if (!kids.length) { sub.set(id, own); return own; }
+      const gap = this.nodes.get(id).parentId ? V_GAP : V_GAP_ROOT;
+      const total = kids.reduce((sum, kid) => sum + subtree(kid), 0) + gap * (kids.length - 1);
+      const value = Math.max(own, total);
+      sub.set(id, value);
+      return value;
+    };
+    this.pos = new Map();
+    const place = (id, edgeX, centerY, dir) => {
+      const s = size.get(id);
+      const x = dir === "right" ? edgeX : edgeX - s.w;
+      this.pos.set(id, { x, y: centerY - s.h / 2, w: s.w, h: s.h, dir });
+      const kids = this.visibleChildren(id);
+      if (!kids.length) return;
+      const total = kids.reduce((sum, kid) => sum + sub.get(kid), 0) + V_GAP * (kids.length - 1);
+      let cursor = centerY - total / 2;
+      kids.forEach((kid) => {
+        const h = sub.get(kid);
+        place(kid, dir === "right" ? x + s.w + H_GAP : x - H_GAP, cursor + h / 2, dir);
+        cursor += h + V_GAP;
+      });
+    };
+    const rs = size.get(root);
+    this.pos.set(root, { x: -rs.w / 2, y: -rs.h / 2, w: rs.w, h: rs.h, dir: "center" });
+    const rootKids = this.visibleChildren(root);
+    ["right", "left"].forEach((side) => {
+      const list = rootKids.filter((id) => (this.nodes.get(id).side === "left" ? "left" : "right") === side);
+      if (!list.length) return;
+      list.forEach((id) => subtree(id));
+      const total = list.reduce((sum, id) => sum + sub.get(id), 0) + V_GAP_ROOT * (list.length - 1);
+      let cursor = -total / 2;
+      list.forEach((id) => {
+        const h = sub.get(id);
+        place(id, side === "right" ? rs.w / 2 + H_GAP : -rs.w / 2 - H_GAP, cursor + h / 2, side);
+        cursor += h + V_GAP_ROOT;
+      });
+    });
+    this.pos.forEach((p, id) => {
+      const el = this.els.get(id);
+      el.style.transform = "translate(" + Math.round(p.x) + "px, " + Math.round(p.y) + "px)";
+    });
+    this.drawLinks();
+  };
+
+  MindMap.prototype.drawLinks = function () {
+    while (this.links.firstChild) this.links.removeChild(this.links.firstChild);
+    this.pos.forEach((c, id) => {
+      const node = this.nodes.get(id);
+      if (!node.parentId) return;
+      const p = this.pos.get(node.parentId);
+      if (!p) return;
+      const right = c.dir === "right";
+      const sx = p.dir === "center" ? (right ? p.x + p.w - 6 : p.x + 6) : (right ? p.x + p.w : p.x);
+      const sy = p.y + p.h / 2;
+      const ex = right ? c.x : c.x + c.w;
+      const ey = c.y + c.h / 2;
+      const dx = (ex - sx) / 2;
+      const depth = this.depth(id);
+      const path = svgEl("path", {
+        d: "M" + sx + " " + sy + " C" + (sx + dx) + " " + sy + " " + (ex - dx) + " " + ey + " " + ex + " " + ey,
+        fill: "none",
+        stroke: this.colorOf(id),
+        "stroke-width": depth === 1 ? 3 : depth === 2 ? 2 : 1.5,
+        "stroke-linecap": "round",
+      });
+      this.links.appendChild(path);
+    });
+  };
+
+  // Vista
+
+  MindMap.prototype.toWorld = function (clientX, clientY) {
+    const rect = this.stage.getBoundingClientRect();
+    return { x: (clientX - rect.left) / this.view.zoom + this.view.x, y: (clientY - rect.top) / this.view.zoom + this.view.y };
+  };
+
+  MindMap.prototype.updateView = function (skipSave) {
+    const z = this.view.zoom;
+    this.world.style.transform = "scale(" + z + ") translate(" + -this.view.x + "px, " + -this.view.y + "px)";
+    let gap = 24;
+    while (gap * z < 12) gap *= 4;
+    while (gap * z > 96) gap /= 4;
+    const size = gap * z;
+    this.stage.style.backgroundSize = size + "px " + size + "px";
+    this.stage.style.backgroundPosition = (-this.view.x * z % size) + "px " + (-this.view.y * z % size) + "px";
+    this.zoomLabel.textContent = Math.round(z * 100) + "%";
+    if (!skipSave) this.scheduleViewportSave();
+  };
+
+  MindMap.prototype.zoomAt = function (zoom, sx, sy) {
+    const next = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+    const wx = sx / this.view.zoom + this.view.x;
+    const wy = sy / this.view.zoom + this.view.y;
+    this.view.zoom = next;
+    this.view.x = wx - sx / next;
+    this.view.y = wy - sy / next;
+    this.updateView();
+  };
+
+  MindMap.prototype.stepZoom = function (direction) {
+    const z = this.view.zoom;
+    const next = direction > 0
+      ? ZOOM_STEPS.find((step) => step > z + 0.001) || MAX_ZOOM
+      : ZOOM_STEPS.slice().reverse().find((step) => step < z - 0.001) || MIN_ZOOM;
+    const rect = this.stage.getBoundingClientRect();
+    this.zoomAt(next, rect.width / 2, rect.height / 2);
+  };
+
+  MindMap.prototype.centerOn = function (wx, wy, skipSave) {
+    const rect = this.stage.getBoundingClientRect();
+    this.view.x = wx - rect.width / 2 / this.view.zoom;
+    this.view.y = wy - rect.height / 2 / this.view.zoom;
+    this.updateView(skipSave);
+  };
+
+  MindMap.prototype.centerRoot = function (skipSave) {
+    const p = this.pos.get(this.rootId());
+    if (p) this.centerOn(p.x + p.w / 2, p.y + p.h / 2, skipSave);
+  };
+
+  MindMap.prototype.fitAll = function () {
+    if (!this.pos.size) return;
+    let x1 = Infinity; let y1 = Infinity; let x2 = -Infinity; let y2 = -Infinity;
+    this.pos.forEach((p) => { x1 = Math.min(x1, p.x); y1 = Math.min(y1, p.y); x2 = Math.max(x2, p.x + p.w); y2 = Math.max(y2, p.y + p.h); });
+    const rect = this.stage.getBoundingClientRect();
+    const pad = 80;
+    this.view.zoom = clamp(Math.min((rect.width - pad * 2) / Math.max(x2 - x1, 1), (rect.height - pad * 2) / Math.max(y2 - y1, 1)), MIN_ZOOM, 1);
+    this.centerOn((x1 + x2) / 2, (y1 + y2) / 2);
+  };
+
+  MindMap.prototype.ensureVisible = function (id) {
+    const p = this.pos.get(id);
+    if (!p) return;
+    const rect = this.stage.getBoundingClientRect();
+    const z = this.view.zoom;
+    const sx = (p.x - this.view.x) * z;
+    const sy = (p.y - this.view.y) * z;
+    const margin = 60;
+    if (sx < margin || sy < margin || sx + p.w * z > rect.width - margin || sy + p.h * z > rect.height - margin) {
+      this.centerOn(p.x + p.w / 2, p.y + p.h / 2);
+    }
+  };
+
+  // Seleção e barra de ações
+
+  MindMap.prototype.select = function (id) {
+    const previous = this.selected;
+    this.selected = id && this.nodes.has(id) ? id : null;
+    [previous, this.selected].forEach((item) => { if (item && this.els.has(item)) this.paintNode(item); });
+    this.popover.hidden = true;
+    this.renderBar();
+  };
+
+  MindMap.prototype.renderBar = function () {
+    const bar = this.bar;
+    bar.textContent = "";
+    const id = this.selected;
+    const node = id ? this.nodes.get(id) : null;
+    if (!node) {
+      bar.appendChild(this.make("span", "mm-hint", this.canEdit ? "Selecione um tópico. Tab cria filho, Enter cria irmão." : "Selecione um tópico para ver a nota."));
+      return;
+    }
+    const isRoot = !node.parentId;
+    const kids = this.children(id).length;
+    const add = (button) => bar.appendChild(button);
+    const sep = () => bar.appendChild(this.make("span", "wb-sep"));
+    if (this.canEdit) {
+      add(this.iconButton("＋", "Adicionar filho (Tab)", () => this.addChild(id)));
+      if (!isRoot) add(this.iconButton("↧", "Adicionar irmão (Enter)", () => this.addSibling(id, 1)));
+      sep();
+      if (!isRoot) {
+        const color = this.iconButton("", "Cor do ramo", () => this.openColorPicker(id));
+        const dot = this.make("span", "mm-color-dot");
+        dot.style.background = this.colorOf(id);
+        color.appendChild(dot);
+        add(color);
+      }
+      const bold = this.iconButton("B", "Negrito", () => this.change(() => { node.bold = !node.bold; }));
+      bold.classList.add("mm-bold-button");
+      bold.classList.toggle("active", node.bold);
+      add(bold);
+      ["priority", "status", "flag"].forEach((group) => {
+        const current = MARKERS[group].find((item) => item.value === (node.markers || {})[group]);
+        const button = this.iconButton(current ? current.glyph : MARKERS[group][0].glyph, MARKER_TITLES[group] + ": " + (current ? current.label : "nenhum") + " (clique para trocar)", () => this.cycleMarker(id, group));
+        button.classList.toggle("active", Boolean(current));
+        button.classList.add("mm-marker-button");
+        add(button);
+      });
+      if (this.depth(id) === 1) add(this.iconButton("⇄", "Trocar de lado", () => this.setSide(id, this.sideOf(id) === "left" ? "right" : "left")));
+      sep();
+    }
+    if (kids && !isRoot) add(this.iconButton(node.collapsed ? "▸" : "▾", node.collapsed ? "Expandir ramo (Espaço)" : "Recolher ramo (Espaço)", () => this.toggleCollapse(id)));
+    const note = this.iconButton("≡", node.note ? "Ver nota" : "Adicionar nota", () => this.openNote(id));
+    note.classList.toggle("active", Boolean(node.note));
+    if (this.canEdit || node.note) add(note);
+    if (this.canEdit && !isRoot) add(this.iconButton("🗑", "Excluir tópico e ramo (Delete)", () => this.deleteNode(id)));
+  };
+
+  MindMap.prototype.openColorPicker = function (id) {
+    const pop = this.popover;
+    pop.textContent = "";
+    const node = this.nodes.get(id);
+    pop.appendChild(this.make("p", "wb-popover-title", "Cor do ramo"));
+    const row = this.make("div", "mm-swatches");
+    BRANCH_COLORS.concat([ROOT_COLOR]).forEach((color) => {
+      const b = this.make("button", "wb-swatch" + (node.color === color ? " active" : ""));
+      b.type = "button";
+      b.title = color;
+      b.style.background = color;
+      b.addEventListener("click", () => { pop.hidden = true; this.change(() => { node.color = color; }); });
+      row.appendChild(b);
+    });
+    pop.appendChild(row);
+    const auto = this.make("button", "wb-menu-item", "Usar a cor do ramo acima");
+    auto.type = "button";
+    auto.addEventListener("click", () => { pop.hidden = true; this.change(() => { node.color = null; }); });
+    if (this.depth(id) > 1) pop.appendChild(auto);
+    pop.hidden = false;
+  };
+
+  MindMap.prototype.cycleMarker = function (id, group) {
+    const node = this.nodes.get(id);
+    const list = MARKERS[group];
+    const current = (node.markers || {})[group];
+    const index = list.findIndex((item) => item.value === current);
+    const next = index + 1 < list.length ? list[index + 1].value : null;
+    this.change(() => {
+      const markers = Object.assign({}, node.markers || {});
+      if (next === null) delete markers[group];
+      else markers[group] = next;
+      node.markers = markers;
+    });
+  };
+
+  MindMap.prototype.openNote = function (id) {
+    const node = this.nodes.get(id);
+    if (!node) return;
+    const form = this.make("form", "panel-form");
+    const area = this.make("textarea", "mm-note-area");
+    area.value = node.note || "";
+    area.maxLength = NOTE_LIMIT;
+    area.rows = 12;
+    area.readOnly = !this.canEdit;
+    const title = this.make("p", "eyebrow", node.text || "Tópico sem texto");
+    form.append(title, area);
+    if (this.canEdit) {
+      const save = this.make("button", "button button-primary", "Salvar nota");
+      save.type = "submit";
+      form.appendChild(save);
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const value = area.value.trim().slice(0, NOTE_LIMIT) || null;
+        if (this.nodes.has(id)) this.change(() => { this.nodes.get(id).note = value; });
+        this.ctx.closePanel();
+        this.stage.focus({ preventScroll: true });
+      });
+    }
+    this.ctx.openPanel("Nota do tópico", form);
+    if (this.canEdit) area.focus();
+  };
+
+  // Edição de tópicos
+
+  MindMap.prototype.addChild = function (parentId) {
+    if (!this.canEdit || !this.nodes.has(parentId)) return;
+    this.finishEditing();
+    if (this.nodes.size >= MAX_NODES) { this.ctx.toast("O mapa chegou ao limite de " + MAX_NODES + " tópicos.", "error"); return; }
+    const parent = this.nodes.get(parentId);
+    let created = null;
+    this.change(() => {
+      if (parent.collapsed) parent.collapsed = false;
+      const kids = this.children(parentId);
+      const isRootChild = !parent.parentId;
+      const fields = isRootChild ? { side: this.balancedSide(), color: this.nextBranchColor() } : {};
+      created = newNode(parentId, this.orderBetween(parentId, kids[kids.length - 1] || null, null), fields);
+      this.nodes.set(created.id, created);
+    }, "create");
+    this.select(created.id);
+    this.ensureVisible(created.id);
+    this.startEditing(created.id, { created: true });
+  };
+
+  MindMap.prototype.addSibling = function (id, direction) {
+    const node = this.nodes.get(id);
+    if (!this.canEdit || !node) return;
+    if (!node.parentId) { this.addChild(id); return; }
+    this.finishEditing();
+    if (this.nodes.size >= MAX_NODES) { this.ctx.toast("O mapa chegou ao limite de " + MAX_NODES + " tópicos.", "error"); return; }
+    const parent = this.nodes.get(node.parentId);
+    const all = this.children(node.parentId);
+    const index = all.indexOf(id);
+    let created = null;
+    this.change(() => {
+      const before = direction > 0 ? id : all[index - 1] || null;
+      const after = direction > 0 ? all[index + 1] || null : id;
+      const fields = parent.parentId ? {} : { side: node.side || "right", color: this.nextBranchColor() };
+      created = newNode(node.parentId, this.orderBetween(node.parentId, before, after), fields);
+      this.nodes.set(created.id, created);
+    }, "create");
+    this.select(created.id);
+    this.ensureVisible(created.id);
+    this.startEditing(created.id, { created: true });
+  };
+
+  MindMap.prototype.deleteNode = function (id) {
+    const node = this.nodes.get(id);
+    if (!this.canEdit || !node) return;
+    if (!node.parentId) { this.ctx.toast("O tema central não pode ser excluído.", "error"); return; }
+    this.finishEditing();
+    const branch = this.descendants(id);
+    if (branch.length + 1 > 5 && !window.confirm("Excluir este tópico e os " + branch.length + " tópicos do ramo?")) return;
+    const siblings = this.siblings(id);
+    const index = siblings.indexOf(id);
+    const next = siblings[index + 1] || siblings[index - 1] || node.parentId;
+    this.change(() => {
+      branch.forEach((item) => this.nodes.delete(item));
+      this.nodes.delete(id);
+    });
+    this.select(next);
+  };
+
+  MindMap.prototype.toggleCollapse = function (id) {
+    const node = this.nodes.get(id);
+    if (!node || !node.parentId || !this.children(id).length) return;
+    this.finishEditing();
+    if (this.canEdit) this.change(() => { node.collapsed = !node.collapsed; });
+    else { node.collapsed = !node.collapsed; this.renderAll(); }
+    if (this.selected && !this.els.has(this.selected)) this.select(id);
+  };
+
+  MindMap.prototype.setSide = function (id, side) {
+    const node = this.nodes.get(id);
+    if (!node || this.depth(id) !== 1) return;
+    this.change(() => {
+      node.side = side;
+      const list = this.children(node.parentId).filter((other) => other !== id && this.sideOf(other) === side);
+      node.sortOrder = this.orderBetween(node.parentId, list[list.length - 1] || null, null);
+    });
+    this.ensureVisible(id);
+  };
+
+  // Muda pai, ordem e lado de um tópico. Ao virar filho direto do tema central recebe
+  // cor e lado; ao sair, volta a herdar a cor do novo ramo.
+  MindMap.prototype.reparent = function (node, parentId, sortOrder, side) {
+    const parent = this.nodes.get(parentId);
+    const wasTop = this.depth(node.id) === 1;
+    node.parentId = parentId;
+    node.sortOrder = sortOrder;
+    if (!parent.parentId) {
+      node.side = side || node.side || "right";
+      if (!wasTop || !node.color) node.color = node.color || this.nextBranchColor();
+    } else {
+      node.side = null;
+      if (wasTop) node.color = null;
+    }
+    if (parent.collapsed) parent.collapsed = false;
+  };
+
+  MindMap.prototype.isInside = function (id, ancestorId) {
+    let node = this.nodes.get(id);
+    while (node) {
+      if (node.id === ancestorId) return true;
+      node = node.parentId ? this.nodes.get(node.parentId) : null;
+    }
+    return false;
+  };
+
+  MindMap.prototype.moveTo = function (id, targetId, mode, side) {
+    const node = this.nodes.get(id);
+    const target = this.nodes.get(targetId);
+    if (!this.canEdit || !node || !target || !node.parentId || this.isInside(targetId, id)) return;
+    this.change(() => {
+      if (mode === "child" || !target.parentId) {
+        const kids = this.children(targetId).filter((other) => other !== id && (target.parentId || !side || this.sideOf(other) === side));
+        this.reparent(node, targetId, this.orderBetween(targetId, kids[kids.length - 1] || null, null), side);
+        return;
+      }
+      const list = this.children(target.parentId).filter((other) => other !== id);
+      const index = list.indexOf(targetId);
+      const before = mode === "before" ? list[index - 1] || null : targetId;
+      const after = mode === "before" ? targetId : list[index + 1] || null;
+      this.reparent(node, target.parentId, this.orderBetween(target.parentId, before, after), target.side);
+    });
+    this.select(id);
+    this.ensureVisible(id);
+  };
+
+  // Alt+setas: cima e baixo trocam a ordem; para fora vira filho do irmão de cima;
+  // para dentro sobe um nível (no primeiro nível, troca de lado).
+  MindMap.prototype.moveByKey = function (id, key) {
+    const node = this.nodes.get(id);
+    if (!this.canEdit || !node || !node.parentId) return;
+    const siblings = this.siblings(id);
+    const index = siblings.indexOf(id);
+    if (key === "ArrowUp" || key === "ArrowDown") {
+      const other = siblings[key === "ArrowUp" ? index - 1 : index + 1];
+      if (!other) return;
+      this.change(() => {
+        const a = this.nodes.get(other).sortOrder;
+        this.nodes.get(other).sortOrder = node.sortOrder;
+        node.sortOrder = a;
+      });
+      return;
+    }
+    const side = this.sideOf(id);
+    const outward = (side === "right" && key === "ArrowRight") || (side === "left" && key === "ArrowLeft");
+    if (outward) {
+      const above = siblings[index - 1];
+      if (!above) return;
+      const kids = this.children(above);
+      this.change(() => this.reparent(node, above, this.orderBetween(above, kids[kids.length - 1] || null, null)));
+    } else {
+      const parent = this.nodes.get(node.parentId);
+      if (!parent.parentId) { this.setSide(id, side === "right" ? "left" : "right"); return; }
+      const list = this.children(parent.parentId);
+      const at = list.indexOf(parent.id);
+      this.change(() => this.reparent(node, parent.parentId, this.orderBetween(parent.parentId, parent.id, list[at + 1] || null), parent.side));
+    }
+    this.ensureVisible(id);
+  };
+
+  MindMap.prototype.navigate = function (id, key) {
+    const node = this.nodes.get(id);
+    if (!node) return;
+    const p = this.pos.get(id);
+    const nearest = (ids) => {
+      let best = null;
+      ids.forEach((other) => {
+        const q = this.pos.get(other);
+        if (!q) return;
+        const d = Math.abs(q.y + q.h / 2 - (p.y + p.h / 2));
+        if (!best || d < best.d) best = { id: other, d };
+      });
+      return best ? best.id : null;
+    };
+    let target = null;
+    if (!node.parentId) {
+      const want = key === "ArrowLeft" ? "left" : key === "ArrowRight" ? "right" : null;
+      if (want) target = nearest(this.visibleChildren(id).filter((other) => this.sideOf(other) === want));
+    } else if (key === "ArrowUp" || key === "ArrowDown") {
+      const siblings = this.siblings(id);
+      target = siblings[siblings.indexOf(id) + (key === "ArrowUp" ? -1 : 1)] || null;
+      if (!target) {
+        let best = null;
+        this.pos.forEach((q, other) => {
+          if (other === id) return;
+          const dy = q.y + q.h / 2 - (p.y + p.h / 2);
+          if ((key === "ArrowUp" && dy >= 0) || (key === "ArrowDown" && dy <= 0)) return;
+          const score = Math.abs(dy) + Math.abs(q.x - p.x) * 2;
+          if (!best || score < best.score) best = { id: other, score };
+        });
+        target = best ? best.id : null;
+      }
+    } else {
+      const side = this.sideOf(id);
+      const outward = (side === "right" && key === "ArrowRight") || (side === "left" && key === "ArrowLeft");
+      if (outward) {
+        if (node.collapsed && this.children(id).length) { this.toggleCollapse(id); return; }
+        target = nearest(this.visibleChildren(id));
+      } else target = node.parentId;
+    }
+    if (target) { this.select(target); this.ensureVisible(target); }
+  };
+
+  MindMap.prototype.startEditing = function (id, opts) {
+    if (!this.canEdit || !this.nodes.has(id)) return;
+    this.finishEditing();
+    const options = opts || {};
+    const node = this.nodes.get(id);
+    const el = this.els.get(id);
+    if (!el) return;
+    const span = el._parts.text;
+    this.editing = { id, original: node.text, created: Boolean(options.created) };
+    try { span.contentEditable = "plaintext-only"; } catch (_e) { span.contentEditable = "true"; }
+    if (span.contentEditable !== "plaintext-only") span.contentEditable = "true";
+    if (options.replaceWith !== undefined) span.textContent = options.replaceWith;
+    span.classList.remove("is-empty");
+    this.paintNode(id);
+    this.layout();
+    span.focus({ preventScroll: true });
+    const range = document.createRange();
+    range.selectNodeContents(span);
+    if (!options.selectAll) range.collapse(false);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const onKey = (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); this.finishEditing(); return; }
+      if (e.key === "Escape") { e.preventDefault(); this.finishEditing(true); return; }
+      if (e.key === "Tab") { e.preventDefault(); this.finishEditing(); this.addChild(id); }
+    };
+    const onInput = () => {
+      if (span.textContent.length > TEXT_LIMIT) span.textContent = span.textContent.slice(0, TEXT_LIMIT);
+      this.layout();
+    };
+    const onPaste = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const text = cleanText(e.clipboardData ? e.clipboardData.getData("text/plain") : "", TEXT_LIMIT);
+      document.execCommand("insertText", false, text);
+    };
+    const onBlur = () => this.finishEditing();
+    span.addEventListener("keydown", onKey);
+    span.addEventListener("input", onInput);
+    span.addEventListener("paste", onPaste);
+    span.addEventListener("blur", onBlur);
+    this.editing.cleanup = () => {
+      span.removeEventListener("keydown", onKey);
+      span.removeEventListener("input", onInput);
+      span.removeEventListener("paste", onPaste);
+      span.removeEventListener("blur", onBlur);
+      span.contentEditable = "false";
+      span.removeAttribute("contenteditable");
+    };
+  };
+
+  MindMap.prototype.finishEditing = function (cancel) {
+    const editing = this.editing;
+    if (!editing) return;
+    this.editing = null;
+    editing.cleanup();
+    const node = this.nodes.get(editing.id);
+    const el = this.els.get(editing.id);
+    const value = el ? cleanText(el._parts.text.innerText, TEXT_LIMIT) : editing.original;
+    const removeCreated = () => {
+      const last = this.history[this.history.length - 1];
+      if (last && last.label === "create" && last.after.has(editing.id)) {
+        this.history.pop();
+        this.applyStates(last.before);
+        this.updateHistoryButtons();
+        this.select(node && node.parentId && this.nodes.has(node.parentId) ? node.parentId : this.rootId());
+        return true;
+      }
+      return false;
+    };
+    if (!node) { this.renderAll(); return; }
+    if (cancel || !value) {
+      if (editing.created && !editing.original && removeCreated()) { this.stage.focus({ preventScroll: true }); return; }
+      if (el) el._parts.text.textContent = node.text;
+      this.renderAll();
+    } else if (value !== node.text) {
+      this.change(() => { node.text = value; });
+    } else this.renderAll();
+    if (document.activeElement === document.body || (el && el.contains(document.activeElement))) this.stage.focus({ preventScroll: true });
+  };
+
+  // Colar texto recuado
+
+  MindMap.prototype.insertOutline = function (targetId, roots) {
+    const outline = window.CorexOutline;
+    const target = this.nodes.get(targetId);
+    if (!target) return 0;
+    const count = (list) => list.reduce((sum, item) => sum + 1 + count(item.children), 0);
+    const total = count(roots);
+    if (this.nodes.size + total > MAX_NODES) {
+      this.ctx.toast("O mapa tem " + this.nodes.size + " tópicos e a colagem traria mais " + total + ". O limite é " + MAX_NODES + ".", "error");
+      return 0;
+    }
+    let first = null;
+    this.change(() => {
+      if (target.collapsed) target.collapsed = false;
+      const addAll = (parentId, items) => {
+        const parent = this.nodes.get(parentId);
+        items.forEach((item) => {
+          this.index();
+          const kids = this.children(parentId);
+          const fields = { text: item.text.slice(0, outline ? outline.TEXT_LIMIT : TEXT_LIMIT), note: item.note || null, markers: item.status ? { status: item.status } : {} };
+          if (!parent.parentId) Object.assign(fields, { side: this.balancedSide(), color: this.nextBranchColor() });
+          const created = newNode(parentId, this.orderBetween(parentId, kids[kids.length - 1] || null, null), fields);
+          this.nodes.set(created.id, created);
+          if (!first) first = created.id;
+          addAll(created.id, item.children);
+        });
+      };
+      addAll(targetId, roots);
+    });
+    if (first) { this.select(first); this.ensureVisible(first); }
+    return total;
+  };
+
+  MindMap.prototype.onPaste = function (e) {
+    if (!this.root.isConnected || this.editing || !this.canEdit) return;
+    const target = e.target;
+    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    if (document.activeElement && document.activeElement !== document.body && !this.root.contains(document.activeElement)) return;
+    const text = e.clipboardData ? e.clipboardData.getData("text/plain") : "";
+    if (!text || !text.trim()) return;
+    e.preventDefault();
+    const outline = window.CorexOutline;
+    let roots;
+    if (outline && outline.isStructured(text)) {
+      const parsed = outline.parse(text);
+      if (parsed.error) { this.ctx.toast(parsed.error, "error"); return; }
+      roots = parsed.roots;
+    } else {
+      const full = cleanText(text, NOTE_LIMIT);
+      roots = [{ text: full.slice(0, TEXT_LIMIT), note: full.length > TEXT_LIMIT ? full : null, status: null, children: [] }];
+    }
+    const added = this.insertOutline(this.selected || this.rootId(), roots);
+    if (added > 1) this.ctx.toast(added + " tópicos colados.", "success");
+  };
+
+  // Teclado
+
+  MindMap.prototype.onKeyDown = function (e) {
+    if (!this.root.isConnected || this.editing) return;
+    const target = e.target;
+    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    if (document.activeElement && document.activeElement !== document.body && !this.root.contains(document.activeElement)) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (mod && key === "z" && !e.shiftKey) { e.preventDefault(); this.undo(); return; }
+    if ((mod && key === "z" && e.shiftKey) || (mod && key === "y")) { e.preventDefault(); this.redo(); return; }
+    if (mod && key === "0") { e.preventDefault(); this.centerRoot(); return; }
+    if (mod && (key === "=" || key === "+")) { e.preventDefault(); this.stepZoom(1); return; }
+    if (mod && (key === "-" || key === "_")) { e.preventDefault(); this.stepZoom(-1); return; }
+    if (mod || e.altKey && !key.startsWith("Arrow")) return;
+    if (key === " " && !this.selected) { e.preventDefault(); this.spaceDown = true; this.stage.classList.add("is-space"); return; }
+    const id = this.selected;
+    if (!id) {
+      if (["Tab", "Enter", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) { e.preventDefault(); this.select(this.rootId()); }
+      return;
+    }
+    if (key === "Escape") { e.preventDefault(); this.select(null); return; }
+    if (key === "Tab") { e.preventDefault(); this.addChild(id); return; }
+    if (key === "Enter") { e.preventDefault(); this.addSibling(id, e.shiftKey ? -1 : 1); return; }
+    if (key === "F2") { e.preventDefault(); this.startEditing(id, { selectAll: true }); return; }
+    if (key === "Delete" || key === "Backspace") { e.preventDefault(); this.deleteNode(id); return; }
+    if (key === " ") { e.preventDefault(); this.toggleCollapse(id); return; }
+    if (key.startsWith("Arrow")) { e.preventDefault(); if (e.altKey) this.moveByKey(id, key); else this.navigate(id, key); return; }
+    if (this.canEdit && e.key.length === 1 && !e.altKey) { e.preventDefault(); this.startEditing(id, { replaceWith: e.key }); }
+  };
+
+  // Ponteiro: clique seleciona, arrastar tópico muda de lugar, arrastar o fundo move a vista.
+
+  MindMap.prototype.nodeFromEvent = function (e) {
+    const el = e.target && e.target.closest ? e.target.closest(".mm-node") : null;
+    return el && this.layer.contains(el) ? el.dataset.id : null;
+  };
+
+  MindMap.prototype.onPointerDown = function (e) {
+    if (e.button === 1 || (e.button === 0 && this.spaceDown)) { this.startPan(e); return; }
+    if (e.button !== 0) return;
+    const id = this.nodeFromEvent(e);
+    if (this.editing && id === this.editing.id) return;
+    this.finishEditing();
+    if (!id) {
+      this.press = { background: true, x: e.clientX, y: e.clientY };
+      this.startPan(e);
+      return;
+    }
+    e.preventDefault();
+    this.stage.focus({ preventScroll: true });
+    this.select(id);
+    this.press = { id, x: e.clientX, y: e.clientY };
+  };
+
+  MindMap.prototype.startPan = function (e) {
+    e.preventDefault();
+    this.pan = { x: e.clientX, y: e.clientY, viewX: this.view.x, viewY: this.view.y, moved: false };
+    this.stage.classList.add("is-panning");
+  };
+
+  MindMap.prototype.onPointerMove = function (e) {
+    if (this.pan) {
+      const dx = e.clientX - this.pan.x;
+      const dy = e.clientY - this.pan.y;
+      if (Math.hypot(dx, dy) > 3) this.pan.moved = true;
+      this.view.x = this.pan.viewX - dx / this.view.zoom;
+      this.view.y = this.pan.viewY - dy / this.view.zoom;
+      this.updateView();
+      return;
+    }
+    if (!this.press || !this.press.id) return;
+    if (!this.drag) {
+      if (!this.canEdit || Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) < 6) return;
+      const node = this.nodes.get(this.press.id);
+      if (!node || !node.parentId) return;
+      this.drag = { id: node.id, ghost: this.make("div", "mm-ghost", node.text || "Tópico"), target: null };
+      document.body.appendChild(this.drag.ghost);
+      const el = this.els.get(node.id);
+      if (el) el.classList.add("is-dragging");
+    }
+    this.drag.ghost.style.left = e.clientX + 12 + "px";
+    this.drag.ghost.style.top = e.clientY + 12 + "px";
+    this.updateDropTarget(e);
+  };
+
+  MindMap.prototype.updateDropTarget = function (e) {
+    if (this.drag.target) {
+      const old = this.els.get(this.drag.target.id);
+      if (old) old.classList.remove("mm-drop-child", "mm-drop-before", "mm-drop-after", "mm-drop-left", "mm-drop-right");
+    }
+    this.drag.target = null;
+    const els = document.elementsFromPoint(e.clientX, e.clientY);
+    for (const item of els) {
+      const el = item.closest ? item.closest(".mm-node") : null;
+      if (!el || !this.layer.contains(el)) continue;
+      const id = el.dataset.id;
+      if (this.isInside(id, this.drag.id)) continue;
+      const node = this.nodes.get(id);
+      const rect = el.getBoundingClientRect();
+      let mode = "child";
+      let side = null;
+      if (!node.parentId) side = e.clientX < rect.left + rect.width / 2 ? "left" : "right";
+      else {
+        const rel = (e.clientY - rect.top) / rect.height;
+        if (rel < 0.25) mode = "before";
+        else if (rel > 0.75) mode = "after";
+      }
+      this.drag.target = { id, mode, side };
+      el.classList.add(mode === "child" ? (side ? "mm-drop-" + side : "mm-drop-child") : "mm-drop-" + mode);
+      break;
+    }
+  };
+
+  MindMap.prototype.onPointerUp = function () {
+    if (this.pan) {
+      const clickedBackground = this.press && this.press.background && !this.pan.moved;
+      this.pan = null;
+      this.stage.classList.remove("is-panning");
+      if (clickedBackground) this.select(null);
+      this.press = null;
+      return;
+    }
+    if (this.drag) {
+      const drag = this.drag;
+      this.drag = null;
+      drag.ghost.remove();
+      const el = this.els.get(drag.id);
+      if (el) el.classList.remove("is-dragging");
+      if (drag.target) {
+        const target = this.els.get(drag.target.id);
+        if (target) target.classList.remove("mm-drop-child", "mm-drop-before", "mm-drop-after", "mm-drop-left", "mm-drop-right");
+        this.moveTo(drag.id, drag.target.id, drag.target.mode, drag.target.side);
+      }
+    }
+    this.press = null;
+  };
+
+  MindMap.prototype.onDoubleClick = function (e) {
+    const id = this.nodeFromEvent(e);
+    if (id && this.canEdit) { e.preventDefault(); this.startEditing(id, { selectAll: true }); }
+  };
+
+  MindMap.prototype.onWheel = function (e) {
+    e.preventDefault();
+    const rect = this.stage.getBoundingClientRect();
+    const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
+    this.zoomAt(this.view.zoom * factor, e.clientX - rect.left, e.clientY - rect.top);
+  };
+
+  window.CorexScreens.mindmap = Object.freeze({ render, queueOutline });
+})();

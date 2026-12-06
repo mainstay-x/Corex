@@ -467,7 +467,7 @@
   }
 
   async function listBoards() {
-    return throwIfError(await client.from("corex_boards").select("id, name, owner_id, created_at, updated_at").order("updated_at", { ascending: false }), "Não foi possível carregar os quadros.");
+    return throwIfError(await client.from("corex_boards").select("id, name, owner_id, kind, created_at, updated_at").order("updated_at", { ascending: false }), "Não foi possível carregar os quadros.");
   }
 
   async function createBoard(name) {
@@ -509,6 +509,38 @@
 
   async function saveBoardViewport(boardId, viewport) {
     return throwIfError(await client.from("corex_board_viewports").upsert({ board_id: boardId, x: viewport.x, y: viewport.y, zoom: viewport.zoom }, { onConflict: "board_id,user_id" }), "Não foi possível salvar a posição do quadro.");
+  }
+
+  // Mapa mental (docs/24-mapa-mental.md). Criação somente pelo Founder, conferida no banco.
+  async function createMindmap(name, rootText) {
+    return throwIfError(await client.rpc("corex_create_mindmap", { p_name: name || "Mapa sem título", p_root_text: rootText || null }), "Não foi possível criar o mapa mental.");
+  }
+
+  async function getMindmap(boardId) {
+    const session = await getSession();
+    const userId = session && session.user ? session.user.id : null;
+    const [board, nodes, viewport, role] = await Promise.all([
+      client.from("corex_boards").select("id, name, owner_id, kind, created_at, updated_at").eq("id", boardId).maybeSingle(),
+      client.from("corex_mindmap_nodes").select("id, parent_id, sort_order, side, text, note, color, bold, collapsed, markers").eq("board_id", boardId),
+      client.from("corex_board_viewports").select("x, y, zoom").eq("board_id", boardId).eq("user_id", userId).maybeSingle(),
+      client.rpc("corex_board_role", { p_board: boardId }),
+    ]);
+    const boardData = throwIfError(board, "Não foi possível abrir o mapa.");
+    if (!boardData || boardData.kind !== "mapa") throw new Error("Mapa não encontrado ou sem acesso.");
+    return {
+      board: boardData,
+      nodes: throwIfError(nodes, "Não foi possível carregar os tópicos do mapa.") || [],
+      viewport: throwIfError(viewport, "Não foi possível carregar a posição do mapa."),
+      role: throwIfError(role, "Não foi possível verificar o acesso ao mapa."),
+      userId,
+    };
+  }
+
+  // Grava primeiro os tópicos novos e alterados, depois as exclusões: um tópico que saiu
+  // de um ramo excluído já está no pai novo quando o ramo é apagado.
+  async function saveMindmapNodes(upserts, deletes) {
+    if (upserts && upserts.length) throwIfError(await client.from("corex_mindmap_nodes").upsert(upserts, { onConflict: "id" }), "Não foi possível salvar o mapa.");
+    if (deletes && deletes.length) throwIfError(await client.from("corex_mindmap_nodes").delete().in("id", deletes), "Não foi possível salvar o mapa.");
   }
 
   const BOARD_IMAGE_BUCKET = "corex-board-images";
@@ -588,6 +620,9 @@
     setAiLimit,
     subscribeWhatsapp,
     listBoards,
+    createMindmap,
+    getMindmap,
+    saveMindmapNodes,
     createBoard,
     renameBoard,
     deleteBoard,
