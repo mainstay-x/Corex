@@ -155,32 +155,46 @@
     };
   }
 
+  function groupByLead(rows) {
+    const groups = new Map();
+    rows.forEach((row) => {
+      const list = groups.get(row.lead_id);
+      if (list) list.push(row);
+      else groups.set(row.lead_id, [row]);
+    });
+    return groups;
+  }
+
+  // Uma única rodada de consultas em paralelo. O RLS já limita cada tabela aos leads
+  // visíveis, então não há lista de ids na URL. A última interação vem agregada
+  // pela view corex_lead_activity (migration 012).
   async function listLeads() {
-    const leadResult = await client.from("corex_leads").select("*").order("updated_at", { ascending: false });
-    const leads = throwIfError(leadResult, "Não foi possível carregar os leads.") || [];
-    const ids = leads.map((lead) => lead.id);
-    if (!ids.length) return [];
-    const [interestResult, followupResult, interactionResult, tierResult, courseResult] = await Promise.all([
-      client.from("corex_interests").select("*").in("lead_id", ids).order("priority"),
-      client.from("corex_followups").select("*").in("lead_id", ids).eq("status", "aberto").order("due_at"),
-      client.from("corex_interactions").select("lead_id, occurred_at, direction").in("lead_id", ids).order("occurred_at", { ascending: false }),
-      client.from("corex_lead_tier").select("lead_id, trainings_count, tier").in("lead_id", ids),
-      client.from("corex_lead_courses").select("lead_id, course_id, completed_at").in("lead_id", ids),
+    const [leadResult, interestResult, followupResult, activityResult, tierResult, courseResult] = await Promise.all([
+      client.from("corex_leads").select("*").order("updated_at", { ascending: false }),
+      client.from("corex_interests").select("*").order("priority"),
+      client.from("corex_followups").select("*").eq("status", "aberto").order("due_at"),
+      client.from("corex_lead_activity").select("lead_id, last_occurred_at, last_direction, has_outbound"),
+      client.from("corex_lead_tier").select("lead_id, trainings_count, tier"),
+      client.from("corex_lead_courses").select("lead_id, course_id, completed_at"),
     ]);
-    const interests = throwIfError(interestResult, "Não foi possível carregar os interesses.") || [];
-    const followups = throwIfError(followupResult, "Não foi possível carregar os retornos.") || [];
-    const interactions = throwIfError(interactionResult, "Não foi possível carregar as interações.") || [];
-    const tiers = throwIfError(tierResult, "Não foi possível carregar os níveis.") || [];
-    const completedCourses = throwIfError(courseResult, "Não foi possível carregar os cursos feitos.") || [];
-    return leads.map((lead) => ({
-      ...lead,
-      interests: interests.filter((item) => item.lead_id === lead.id),
-      open_followups: followups.filter((item) => item.lead_id === lead.id),
-      last_interaction: interactions.find((item) => item.lead_id === lead.id) || null,
-      has_outbound_interaction: interactions.some((item) => item.lead_id === lead.id && item.direction === "out"),
-      tier: tiers.find((item) => item.lead_id === lead.id) || { tier: "normal", trainings_count: 0 },
-      completed_courses: completedCourses.filter((item) => item.lead_id === lead.id),
-    }));
+    const leads = throwIfError(leadResult, "Não foi possível carregar os leads.") || [];
+    const interests = groupByLead(throwIfError(interestResult, "Não foi possível carregar os interesses.") || []);
+    const followups = groupByLead(throwIfError(followupResult, "Não foi possível carregar os retornos.") || []);
+    const activity = new Map((throwIfError(activityResult, "Não foi possível carregar as interações.") || []).map((item) => [item.lead_id, item]));
+    const tiers = new Map((throwIfError(tierResult, "Não foi possível carregar os níveis.") || []).map((item) => [item.lead_id, item]));
+    const completedCourses = groupByLead(throwIfError(courseResult, "Não foi possível carregar os cursos feitos.") || []);
+    return leads.map((lead) => {
+      const last = activity.get(lead.id);
+      return {
+        ...lead,
+        interests: interests.get(lead.id) || [],
+        open_followups: followups.get(lead.id) || [],
+        last_interaction: last ? { lead_id: lead.id, occurred_at: last.last_occurred_at, direction: last.last_direction } : null,
+        has_outbound_interaction: Boolean(last && last.has_outbound),
+        tier: tiers.get(lead.id) || { tier: "normal", trainings_count: 0 },
+        completed_courses: completedCourses.get(lead.id) || [],
+      };
+    });
   }
 
   async function getLead(leadId) {

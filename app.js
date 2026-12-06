@@ -127,6 +127,7 @@
   function showLogin(message) {
     leaveCurrentScreen();
     stopMfaTimer();
+    whatsappCostCheckedAt = 0;
     state.profile = null;
     state.mfa = null;
     state.passwordEntered = false;
@@ -346,12 +347,16 @@
     });
   }
 
+  // O consumo do mês muda pouco: consulta no máximo uma vez por minuto.
+  let whatsappCostCheckedAt = 0;
   async function refreshWhatsappCost() {
     const visible = navigationItems().some((item) => item.id === "inbox" || item.id === "messages");
     if (!visible) {
       elements.whatsappCost.hidden = true;
       return;
     }
+    if (Date.now() - whatsappCostCheckedAt < 60000) return;
+    whatsappCostCheckedAt = Date.now();
     try {
       const summary = await api.getWhatsappSummary();
       const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
