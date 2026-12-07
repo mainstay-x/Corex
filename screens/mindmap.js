@@ -270,16 +270,6 @@
     return BRANCH_COLORS[this.children(root).length % BRANCH_COLORS.length];
   };
 
-  MindMap.prototype.balancedSide = function () {
-    const root = this.rootId();
-    const weight = { left: 0, right: 0 };
-    this.children(root).forEach((id) => {
-      const side = this.nodes.get(id).side === "left" ? "left" : "right";
-      weight[side] += 1 + this.descendants(id).length;
-    });
-    return weight.left < weight.right ? "left" : "right";
-  };
-
   // Irmãos no mesmo lado (os filhos do tema central se dividem em esquerda e direita).
   MindMap.prototype.siblings = function (id) {
     const node = this.nodes.get(id);
@@ -639,9 +629,16 @@
     add.tabIndex = -1;
     add.title = "Adicionar tópico filho (Tab)";
     add.addEventListener("pointerdown", (e) => e.stopPropagation());
-    add.addEventListener("click", (e) => { e.stopPropagation(); this.addChild(id); });
-    el.append(markers, text, note, toggle, add);
-    el._parts = { markers, text, note, toggle, add };
+    add.addEventListener("click", (e) => { e.stopPropagation(); this.addChild(id, "right"); });
+    // Só o tema central mostra este segundo +, do lado esquerdo.
+    const addLeft = this.make("button", "mm-add mm-add-left", "+");
+    addLeft.type = "button";
+    addLeft.tabIndex = -1;
+    addLeft.title = "Adicionar tópico à esquerda";
+    addLeft.addEventListener("pointerdown", (e) => e.stopPropagation());
+    addLeft.addEventListener("click", (e) => { e.stopPropagation(); this.addChild(id, "left"); });
+    el.append(markers, text, note, toggle, add, addLeft);
+    el._parts = { markers, text, note, toggle, add, addLeft };
     this.layer.appendChild(el);
     this.els.set(id, el);
     return el;
@@ -685,6 +682,7 @@
       parts.toggle.title = node.collapsed ? "Expandir ramo (Espaço)" : "Recolher ramo (Espaço)";
     }
     parts.add.hidden = !(this.canEdit && this.selected === id && !this.editing);
+    parts.addLeft.hidden = parts.add.hidden || Boolean(this.nodes.get(id).parentId);
   };
 
   MindMap.prototype.renderAll = function () {
@@ -884,7 +882,10 @@
     const add = (button) => bar.appendChild(button);
     const sep = () => bar.appendChild(this.make("span", "wb-sep"));
     if (this.canEdit) {
-      add(this.iconButton("＋", "Adicionar filho (Tab)", () => this.addChild(id)));
+      if (isRoot) {
+        add(this.iconButton("⇠", "Adicionar tópico à esquerda", () => this.addChild(id, "left")));
+        add(this.iconButton("⇢", "Adicionar tópico à direita (Tab)", () => this.addChild(id, "right")));
+      } else add(this.iconButton("＋", "Adicionar filho (Tab)", () => this.addChild(id)));
       if (!isRoot) add(this.iconButton("↧", "Adicionar irmão (Enter)", () => this.addSibling(id, 1)));
       sep();
       if (!isRoot) {
@@ -908,7 +909,7 @@
         button.classList.add("mm-marker-button");
         add(button);
       });
-      if (this.depth(id) === 1) add(this.iconButton("⇄", "Trocar de lado", () => this.setSide(id, this.sideOf(id) === "left" ? "right" : "left")));
+      if (this.depth(id) === 1) add(this.iconButton("⇄", this.sideOf(id) === "left" ? "Mover ramo para a direita" : "Mover ramo para a esquerda", () => this.setSide(id, this.sideOf(id) === "left" ? "right" : "left")));
       sep();
     }
     if (kids && !isRoot) add(this.iconButton(node.collapsed ? "▸" : "▾", node.collapsed ? "Expandir ramo (Espaço)" : "Recolher ramo (Espaço)", () => this.toggleCollapse(id)));
@@ -1008,7 +1009,8 @@
 
   // Edição de tópicos
 
-  MindMap.prototype.addChild = function (parentId) {
+  // Filho do tema central vai para a direita, salvo quando side = "left" (botão + da esquerda).
+  MindMap.prototype.addChild = function (parentId, side) {
     if (!this.canEdit || !this.nodes.has(parentId)) return;
     this.finishEditing();
     if (this.nodes.size >= MAX_NODES) { this.ctx.toast("O mapa chegou ao limite de " + MAX_NODES + " tópicos.", "error"); return; }
@@ -1018,7 +1020,7 @@
       if (parent.collapsed) parent.collapsed = false;
       const kids = this.children(parentId);
       const isRootChild = !parent.parentId;
-      const fields = isRootChild ? { side: this.balancedSide(), color: this.nextBranchColor() } : {};
+      const fields = isRootChild ? { side: side === "left" ? "left" : "right", color: this.nextBranchColor() } : {};
       created = newNode(parentId, this.orderBetween(parentId, kids[kids.length - 1] || null, null), fields);
       this.nodes.set(created.id, created);
     }, "create");
@@ -1313,7 +1315,7 @@
           this.index();
           const kids = this.children(parentId);
           const fields = { text: item.text.slice(0, outline ? outline.TEXT_LIMIT : TEXT_LIMIT), note: item.note || null, markers: item.status ? { status: item.status } : {} };
-          if (!parent.parentId) Object.assign(fields, { side: this.balancedSide(), color: this.nextBranchColor() });
+          if (!parent.parentId) Object.assign(fields, { side: "right", color: this.nextBranchColor() });
           const created = newNode(parentId, this.orderBetween(parentId, kids[kids.length - 1] || null, null), fields);
           this.nodes.set(created.id, created);
           if (!first) first = created.id;

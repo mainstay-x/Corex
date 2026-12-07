@@ -1548,6 +1548,8 @@ textarea:focus {
 .mm-node[data-side="left"] .mm-toggle, .mm-node[data-side="left"] .mm-add { left: -28px; }
 .mm-node[data-side="right"].has-toggle .mm-add { right: -54px; }
 .mm-node[data-side="left"].has-toggle .mm-add { left: -54px; }
+.mm-node[data-side="center"] .mm-add-left { right: auto; left: -28px; }
+.mm-add[hidden] { display: none; }
 .mm-node.mm-drop-child, .mm-node.mm-drop-left, .mm-node.mm-drop-right { outline: 2px dashed var(--blue-600); outline-offset: 3px; }
 .mm-node.mm-drop-left { box-shadow: -6px 0 0 var(--blue-600); }
 .mm-node.mm-drop-right { box-shadow: 6px 0 0 var(--blue-600); }
