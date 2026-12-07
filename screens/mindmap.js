@@ -35,6 +35,14 @@
       { value: "question", label: "Dúvida", glyph: "?" },
     ],
   };
+  // Fontes do mapa e dos Quadros (classes cx-font-* em styles.css).
+  const FONTS = [
+    { id: "padrao", label: "Padrão" },
+    { id: "titulo", label: "Títulos" },
+    { id: "mao", label: "À mão" },
+    { id: "caneta", label: "Caneta" },
+    { id: "serifa", label: "Serifada" },
+  ];
   const MARKER_TITLES = { priority: "Prioridade", status: "Situação", flag: "Destaque" };
   const SYNC_LABELS = { saved: "Salvo", saving: "Salvando…", offline: "Sem conexão", error: "Erro ao salvar" };
 
@@ -76,6 +84,7 @@
       note: row.note || null,
       color: row.color || null,
       bold: Boolean(row.bold),
+      font: FONTS.some((item) => item.id === row.font) ? row.font : null,
       collapsed: Boolean(row.collapsed),
       markers: row.markers && typeof row.markers === "object" ? row.markers : {},
     };
@@ -92,13 +101,14 @@
       note: node.note,
       color: node.color,
       bold: node.bold,
+      font: node.font || null,
       collapsed: node.collapsed,
       markers: node.markers || {},
     };
   }
 
   function newNode(parentId, sortOrder, fields) {
-    return Object.assign({ id: uuid(), parentId, sortOrder, side: null, text: "", note: null, color: null, bold: false, collapsed: false, markers: {} }, fields || {});
+    return Object.assign({ id: uuid(), parentId, sortOrder, side: null, text: "", note: null, color: null, bold: false, font: null, collapsed: false, markers: {} }, fields || {});
   }
 
   // Texto colado na lista ou num quadro livre: os tópicos entram no mapa novo ao abrir.
@@ -243,6 +253,16 @@
       node = parent;
     }
     return BRANCH_COLORS[0];
+  };
+
+  // A fonte vem do próprio tópico ou do primeiro acima que tiver uma.
+  MindMap.prototype.fontOf = function (id) {
+    let node = this.nodes.get(id);
+    while (node) {
+      if (node.font) return node.font;
+      node = node.parentId ? this.nodes.get(node.parentId) : null;
+    }
+    return "padrao";
   };
 
   MindMap.prototype.nextBranchColor = function () {
@@ -537,6 +557,8 @@
     this.select(root);
     this.stage.focus({ preventScroll: true });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (this.root.isConnected && !this.editing) this.renderAll(); });
+    // Fonte que chega depois muda o tamanho dos tópicos: refaz o layout.
+    if (document.fonts && document.fonts.addEventListener) this.on(document.fonts, "loadingdone", () => { if (!this.editing) this.renderAll(); });
     const queued = queuedOutlines.get(this.boardId);
     queuedOutlines.delete(this.boardId);
     if (queued && this.canEdit && root) {
@@ -634,6 +656,8 @@
     const kids = this.children(id);
     el.className = "mm-node " + (depth === 0 ? "mm-root" : depth === 1 ? "mm-l1" : "mm-ln");
     el.classList.toggle("is-bold", node.bold);
+    const font = this.fontOf(id);
+    if (font !== "padrao") el.classList.add("cx-font-" + font);
     el.classList.toggle("is-selected", this.selected === id);
     el.classList.toggle("is-editing", Boolean(this.editing && this.editing.id === id));
     el.classList.toggle("has-toggle", Boolean(kids.length && depth > 0));
@@ -870,6 +894,9 @@
         color.appendChild(dot);
         add(color);
       }
+      const fontButton = this.iconButton("Aa", "Fonte", () => this.openFontPicker(id));
+      fontButton.classList.add("mm-font-button", "cx-font-" + this.fontOf(id));
+      add(fontButton);
       const bold = this.iconButton("B", "Negrito", () => this.change(() => { node.bold = !node.bold; }));
       bold.classList.add("mm-bold-button");
       bold.classList.toggle("active", node.bold);
@@ -910,6 +937,31 @@
     auto.type = "button";
     auto.addEventListener("click", () => { pop.hidden = true; this.change(() => { node.color = null; }); });
     if (this.depth(id) > 1) pop.appendChild(auto);
+    pop.hidden = false;
+  };
+
+  MindMap.prototype.openFontPicker = function (id) {
+    const pop = this.popover;
+    pop.textContent = "";
+    const node = this.nodes.get(id);
+    const current = this.fontOf(id);
+    pop.appendChild(this.make("p", "wb-popover-title", node.parentId ? "Fonte do ramo" : "Fonte do mapa"));
+    const list = this.make("div", "mm-font-list");
+    FONTS.forEach((font) => {
+      const b = this.make("button", "wb-menu-item mm-font-option cx-font-" + font.id + (current === font.id ? " active" : ""), font.label);
+      b.type = "button";
+      b.addEventListener("click", () => { pop.hidden = true; this.change(() => { node.font = font.id; }); });
+      list.appendChild(b);
+    });
+    pop.appendChild(list);
+    if (node.parentId) {
+      const inherit = this.make("button", "wb-menu-item", "Usar a fonte do tópico acima");
+      inherit.type = "button";
+      inherit.addEventListener("click", () => { pop.hidden = true; this.change(() => { node.font = null; }); });
+      pop.appendChild(inherit);
+    } else {
+      pop.appendChild(this.make("p", "mm-popover-hint", "Vale para todos os tópicos que não têm fonte própria."));
+    }
     pop.hidden = false;
   };
 

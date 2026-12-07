@@ -1567,3 +1567,14 @@ textarea:focus {
   .mm-kind { display: none; }
   .mm-bar { bottom: 76px; }
 }
+
+/* Fontes escolhidas no mapa mental e nos Quadros. font-size-adjust iguala a altura das letras à da DM Sans. */
+.cx-font-titulo { font-family: "Manrope", sans-serif; }
+.cx-font-mao { font-family: "Caveat", cursive; font-size-adjust: 0.5; }
+.cx-font-caneta { font-family: "Patrick Hand", cursive; font-size-adjust: 0.5; }
+.cx-font-serifa { font-family: "Lora", serif; font-size-adjust: 0.5; }
+.mm-font-list { display: grid; gap: 2px; min-width: 180px; }
+.mm-font-option { font-size: 17px; }
+.mm-font-option.active { background: #e3efff; color: var(--blue-600); }
+.mm-font-button, .wb-font-button { font-size: 17px; }
+.mm-popover-hint { max-width: 220px; margin: 6px 4px 0; color: var(--muted); font-size: 12px; }

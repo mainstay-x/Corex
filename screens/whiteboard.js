@@ -82,6 +82,21 @@
     });
   }
 
+  // Fontes de nota adesiva, texto e forma (classes cx-font-* em styles.css).
+  const FONTS = [
+    { id: "padrao", label: "Padrão" },
+    { id: "titulo", label: "Títulos" },
+    { id: "mao", label: "À mão" },
+    { id: "caneta", label: "Caneta" },
+    { id: "serifa", label: "Serifada" },
+  ];
+  const FONT_TYPES = ["sticky", "shape", "text"];
+
+  function applyFont(el, font) {
+    [...el.classList].filter((name) => name.startsWith("cx-font-")).forEach((name) => el.classList.remove(name));
+    if (font && font !== "padrao" && FONTS.some((item) => item.id === font)) el.classList.add("cx-font-" + font);
+  }
+
   function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
   }
@@ -537,6 +552,15 @@
       if (!this.popover.contains(e.target) && !this.propsBar.contains(e.target)) this.popover.hidden = true;
       if (!this.moreMenu.contains(e.target) && e.target !== this.moreButton) this.moreMenu.hidden = true;
     });
+    // Fonte que chega depois muda a medida dos textos: desenha de novo.
+    if (document.fonts && document.fonts.addEventListener) {
+      this.on(document.fonts, "loadingdone", () => {
+        this.objects.forEach((obj) => {
+          const node = this.nodes.get(obj.id);
+          if (node && FONT_TYPES.includes(obj.type)) { delete node.dataset.key; this.renderObject(obj); }
+        });
+      });
+    }
     this.renderAll();
     this.updateView();
     this.updateTools();
@@ -1033,6 +1057,7 @@
     node.style.background = color.value;
     const text = this.make("div", "wb-sticky-text");
     text.textContent = obj.props.text || "";
+    applyFont(text, obj.props.font);
     node.appendChild(text);
     if (obj.props.authorName) node.appendChild(this.make("span", "wb-sticky-author", obj.props.authorName));
     this.fitStickyText(text, obj);
@@ -1073,6 +1098,7 @@
     const text = this.make("div", "wb-shape-text");
     text.textContent = p.text || "";
     text.style.color = p.textColor || "#0d1b2e";
+    applyFont(text, p.font);
     node.appendChild(text);
   };
 
@@ -1136,6 +1162,7 @@
     el.style.fontWeight = p.bold ? "700" : "400";
     el.style.fontStyle = p.italic ? "italic" : "normal";
     el.style.whiteSpace = p.autoWidth ? "pre" : "pre-wrap";
+    applyFont(el, p.font);
   };
 
   Board.prototype.measureText = function (node, obj) {
@@ -1410,6 +1437,14 @@
         add(italic);
         sep();
       }
+      if ([...types].every((type) => FONT_TYPES.includes(type))) {
+        const fonts = new Set(selected.map((o) => o.props.font || "padrao"));
+        const fontButton = this.popoverButton("Aa", "Fonte", () => this.fontPicker(selected));
+        fontButton.classList.add("wb-font-button");
+        if (fonts.size === 1) applyFont(fontButton, [...fonts][0]);
+        add(fontButton);
+        sep();
+      }
       if (types.size === 1 && types.has("connector")) {
         const first = selected[0].props;
         [["straight", "╱", "Reto"], ["curved", "∿", "Curvo"], ["orthogonal", "⌐", "Ortogonal"]].forEach(([id, icon, label]) => {
@@ -1509,6 +1544,19 @@
       styles.appendChild(b);
     });
     this.popover.append(this.make("p", "wb-popover-title", "Espessura"), widths, this.make("p", "wb-popover-title", "Estilo"), styles);
+  };
+
+  Board.prototype.fontPicker = function (selected) {
+    const current = new Set((selected || []).map((o) => o.props.font || "padrao"));
+    const list = this.make("div", "mm-font-list");
+    FONTS.forEach((font) => {
+      const b = this.make("button", "wb-menu-item mm-font-option" + (current.size === 1 && current.has(font.id) ? " active" : ""), font.label);
+      b.type = "button";
+      applyFont(b, font.id);
+      b.addEventListener("click", () => { this.popover.hidden = true; this.updateProps({ font: font.id }); });
+      list.appendChild(b);
+    });
+    this.popover.append(this.make("p", "wb-popover-title", "Fonte"), list);
   };
 
   Board.prototype.fontSizePicker = function () {
