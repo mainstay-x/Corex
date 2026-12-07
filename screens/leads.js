@@ -190,13 +190,34 @@
         if (next) meta.appendChild(context.make("span", "badge " + (new Date(next.due_at) < now ? "warning" : "neutral"), (new Date(next.due_at) < now ? "Vencido " : "") + ui.formatDate(next.due_at, true)));
         else if (activeStages.has(lead.stage)) meta.appendChild(context.make("span", "badge neutral", "Sem próximo passo"));
         item.appendChild(meta);
+        // Alternativa ao arrasto (e caminho no celular): mesmas etapas que o arrasto aceita.
+        if (canMove(lead)) {
+          const move = document.createElement("select"); move.className = "kanban-move"; move.setAttribute("aria-label", "Mover " + lead.name + " para outra etapa");
+          const first = document.createElement("option"); first.value = ""; first.textContent = "Mover para…"; move.appendChild(first);
+          SDR_STAGES.concat(["passagem_closer"]).filter((stageId) => stageId !== lead.stage).forEach((stageId) => { const option = document.createElement("option"); option.value = stageId; option.textContent = ui.stageLabels[stageId] || stageId; move.appendChild(option); });
+          ["click", "pointerdown", "mousedown", "keydown"].forEach((type) => move.addEventListener(type, (event) => event.stopPropagation()));
+          move.addEventListener("change", () => { const target = move.value; move.value = ""; if (target) moveLead(lead, target); });
+          item.appendChild(move);
+        }
         if (next && new Date(next.due_at) < now) item.classList.add("is-overdue");
         const open = () => context.navigate("lead", lead.id);
         item.addEventListener("click", open); item.addEventListener("keydown", (event) => { if (event.key === "Enter") open(); });
         if (canMove(lead)) {
           item.draggable = true; item.classList.add("is-draggable");
-          item.addEventListener("dragstart", (event) => { dragging = lead; item.classList.add("is-dragging"); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", lead.id); tableHost.classList.add("is-dragging"); });
-          item.addEventListener("dragend", () => { dragging = null; item.classList.remove("is-dragging"); tableHost.classList.remove("is-dragging"); tableHost.querySelectorAll(".kanban-column.is-over").forEach((col) => col.classList.remove("is-over")); });
+          item.addEventListener("dragstart", (event) => {
+            dragging = lead;
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("text/plain", lead.id);
+            // Mudar estilos dentro do dragstart faz o Chrome encerrar o arrasto: aplica no próximo ciclo.
+            window.setTimeout(() => { item.classList.add("is-dragging"); tableHost.classList.add("is-dragging"); }, 0);
+          });
+          item.addEventListener("dragend", () => {
+            window.setTimeout(() => {
+              dragging = null;
+              item.classList.remove("is-dragging"); tableHost.classList.remove("is-dragging");
+              tableHost.querySelectorAll(".kanban-column.is-over").forEach((col) => col.classList.remove("is-over"));
+            }, 0);
+          });
         }
         return item;
       }
@@ -204,6 +225,14 @@
       // Etapa aceita o lead arrastado? Etapas do SDR e a passagem ao Closer (pelo checklist).
       function accepts(stageId) {
         return Boolean(dragging) && dragging.stage !== stageId && (SDR_STAGES.includes(stageId) || stageId === "passagem_closer");
+      }
+
+      function allowDrop(event, column, stageId) {
+        if (!accepts(stageId)) return false;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        column.classList.add("is-over");
+        return true;
       }
 
       async function moveLead(lead, stageId) {
@@ -237,9 +266,17 @@
           if (closedStage) { head.title = collapsed ? "Mostrar os leads" : "Recolher"; head.addEventListener("click", () => { if (expanded.has(stageId)) expanded.delete(stageId); else expanded.add(stageId); draw(); }); }
           else head.tabIndex = -1;
           column.appendChild(head);
-          column.addEventListener("dragover", (event) => { if (!accepts(stageId)) return; event.preventDefault(); event.dataTransfer.dropEffect = "move"; column.classList.add("is-over"); });
+          column.addEventListener("dragenter", (event) => allowDrop(event, column, stageId));
+          column.addEventListener("dragover", (event) => allowDrop(event, column, stageId));
           column.addEventListener("dragleave", (event) => { if (!column.contains(event.relatedTarget)) column.classList.remove("is-over"); });
-          column.addEventListener("drop", (event) => { column.classList.remove("is-over"); if (!accepts(stageId)) return; event.preventDefault(); const lead = dragging; dragging = null; moveLead(lead, stageId); });
+          column.addEventListener("drop", (event) => {
+            event.preventDefault();
+            column.classList.remove("is-over");
+            if (!dragging) { const id = event.dataTransfer.getData("text/plain"); dragging = leads.find((item) => item.id === id) || null; }
+            if (!accepts(stageId)) { dragging = null; return; }
+            const lead = dragging; dragging = null;
+            moveLead(lead, stageId);
+          });
           if (!collapsed) {
             const list = context.make("div", "kanban-column-list");
             items.forEach((lead) => list.appendChild(card(lead, now, activeStages)));

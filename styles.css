@@ -1616,6 +1616,8 @@ textarea:focus {
 .kanban-card-name { color: var(--ink); font-size: 14px; }
 .kanban-card-course { color: var(--muted); font-size: 12px; }
 .kanban-card-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.kanban-move { justify-self: start; max-width: 100%; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--muted); font: 12px "DM Sans", sans-serif; cursor: pointer; }
+.kanban-move:hover, .kanban-move:focus { border-color: var(--blue-500); color: var(--ink); }
 .badge.kanban-temp-quente { color: #c2410c; background: #fff1e8; }
 .badge.kanban-temp-frio { color: #1d6fb8; background: #e8f3fd; }
 .is-dragging .kanban-column.is-locked { opacity: 0.55; }
