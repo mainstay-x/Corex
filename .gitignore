@@ -15,8 +15,11 @@
 !/whatsapp-cadastro.js
 !/privacidade.html
 !/screens/
+!/assets/
 
 /.githooks/*
 !/.githooks/pre-push
 /screens/*
 !/screens/*.js
+/assets/*
+!/assets/*.png

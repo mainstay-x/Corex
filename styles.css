@@ -1578,3 +1578,17 @@ textarea:focus {
 .mm-font-option.active { background: #e3efff; color: var(--blue-600); }
 .mm-font-button, .wb-font-button { font-size: 17px; }
 .mm-popover-hint { max-width: 220px; margin: 6px 4px 0; color: var(--muted); font-size: 12px; }
+
+/* Logo do COREX (assets/). A versão clara vai nos fundos escuros; a escura no login do celular. */
+.brand-logo { display: block; width: auto; max-width: 100%; }
+.brand-logo-login { position: relative; z-index: 1; align-self: flex-start; height: 64px; }
+.brand-logo-mobile { height: 48px; }
+.mobile-brand.brand-logo-mobile { display: none; }
+.brand-logo-sidebar { height: 36px; }
+.brand-mark { display: none; width: 38px; height: 38px; }
+.sidebar-is-collapsed .brand-mark { display: block; }
+@media (max-width: 780px) {
+  .mobile-brand.brand-logo-mobile { display: block; }
+  .sidebar-is-collapsed .brand-name.brand-logo-sidebar { display: block; }
+  .sidebar-is-collapsed .brand-mark { display: none; }
+}
