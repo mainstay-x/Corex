@@ -429,7 +429,7 @@
     else if (state.route === "leads") { setHeader("Leads", "Operação SDR"); window.CorexScreens.leads.render(screenContext(), state.routeParam); }
     else if (state.route === "opportunities") { setHeader("Oportunidades", "Operação Closer"); window.CorexScreens.opportunities.render(screenContext()); }
     else if (state.route === "followups") { setHeader("Retornos", state.profile.role === "closer" ? "Operação Closer" : "Operação comercial"); window.CorexScreens.followups.render(screenContext()); }
-    else if (state.route === "agenda") { setHeader("Agenda de cursos", "Academy"); window.CorexScreens.agenda.render(screenContext()); }
+    else if (state.route === "agenda") { setHeader("Agenda de cursos", "Academy"); window.CorexScreens.agenda.render(screenContext(), state.routeParam); }
     else if (state.route === "payments") { setHeader("Pagamentos", "Controle manual"); window.CorexScreens.payments.render(screenContext()); }
     else if (state.route === "goals") { setHeader("Metas", "Operação SDR"); window.CorexScreens.goals.render(screenContext()); }
     else if (state.route === "inbox") { setHeader("Inbox", "WhatsApp"); window.CorexScreens.inbox.render(screenContext(), state.routeParam); }

@@ -1627,3 +1627,7 @@ textarea:focus {
 /* Botão Voltar do topo: aparece quando há tela anterior no histórico. */
 .page-back { flex: none; gap: 6px; min-height: 38px; padding: 0 14px; }
 .page-back[hidden] { display: none; }
+
+/* Tela Turma */
+.class-detail-card { margin-top: 14px; }
+.class-detail-card .table-shell { margin-top: 10px; }

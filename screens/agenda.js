@@ -152,6 +152,10 @@
     if (klass.sales_open_date || klass.close_date) {
       card.appendChild(context.make("small", "", "Vendas: " + ui.formatDateOnly(klass.sales_open_date) + " a " + ui.formatDateOnly(klass.close_date)));
     }
+    const open = context.make("button", "table-action", "Abrir turma");
+    open.type = "button";
+    open.addEventListener("click", () => context.navigate("agenda", klass.id));
+    card.appendChild(open);
     if (editable) {
       const edit = context.make("button", "table-action", "Editar");
       edit.type = "button";
@@ -161,7 +165,227 @@
     return card;
   }
 
-  async function render(context) {
+  // Tela Turma (#/agenda/<id>): alunos, interessados, placar contra as metas e conclusão.
+  const paymentLabels = { pix: "Pix", "3x": "Cartão 3x", "5x": "Cartão 5x" };
+  const temperatureLabels = { quente: "Quente", morno: "Morno", frio: "Frio" };
+
+  function canIncludeStudent(profile) {
+    const permissions = (profile && profile.permissions) || {};
+    return Boolean(profile && (profile.role === "founder" || profile.is_admin || permissions.manage_all_leads === true || permissions.manage_billing === true));
+  }
+
+  function isClosed(klass) {
+    return klass.status === "concluida" || klass.status === "cancelada";
+  }
+
+  function money(value) {
+    return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value || 0));
+  }
+
+  function leadTable(context, columns, rows) {
+    const table = context.make("table", "data-table");
+    const head = document.createElement("thead");
+    const headRow = document.createElement("tr");
+    columns.forEach((label) => headRow.appendChild(context.make("th", "", label)));
+    head.appendChild(headRow);
+    const body = document.createElement("tbody");
+    rows.forEach(({ id, cells }) => {
+      const row = document.createElement("tr");
+      row.className = "clickable-row";
+      row.tabIndex = 0;
+      cells.forEach((text) => row.appendChild(context.make("td", "", text)));
+      const open = () => context.navigate("lead", id);
+      row.addEventListener("click", open);
+      row.addEventListener("keydown", (event) => { if (event.key === "Enter") open(); });
+      body.appendChild(row);
+    });
+    table.append(head, body);
+    const wrap = context.make("div", "table-shell");
+    wrap.appendChild(table);
+    return wrap;
+  }
+
+  function includeForm(context, klass, students, reload) {
+    const ui = window.CorexSdr;
+    const form = context.make("form", "panel-form");
+    ui.blockEnterSubmit(form);
+    const section = context.make("section", "form-section");
+    section.appendChild(context.make("h3", "", "Aluno"));
+    const search = ui.input("include-search", "search", "", false);
+    search.placeholder = "Buscar pelo nome";
+    const lead = ui.select("include-lead", [], "", true);
+    lead.required = true;
+    const paidAt = ui.input("include-paid-at", "date", ui.localInputValue(new Date()).slice(0, 10), true);
+    ui.field(context, section, "Buscar", search);
+    ui.field(context, section, "Lead", lead);
+    ui.field(context, section, "Data do pagamento", paidAt);
+    section.appendChild(context.make("p", "", "Use para quem pagou fora do fluxo do Closer. O lead passa para a etapa Pago nesta turma."));
+    const actions = context.make("div", "form-actions");
+    const cancel = context.make("button", "button button-secondary", "Cancelar");
+    cancel.type = "button";
+    cancel.addEventListener("click", context.closePanel);
+    const save = context.make("button", "button button-primary", "Incluir");
+    save.type = "submit";
+    actions.append(cancel, save);
+    form.append(section, actions);
+
+    const enrolled = new Set(students.map((item) => item.id));
+    let candidates = [];
+    function fill() {
+      const term = search.value.trim().toLocaleLowerCase("pt-BR");
+      const current = lead.value;
+      context.clear(lead);
+      const empty = document.createElement("option");
+      empty.value = "";
+      empty.textContent = candidates.length ? "Selecione" : "Carregando...";
+      lead.appendChild(empty);
+      candidates
+        .filter((item) => !term || String(item.name || "").toLocaleLowerCase("pt-BR").includes(term))
+        .slice(0, 200)
+        .forEach((item) => {
+          const option = document.createElement("option");
+          option.value = item.id;
+          option.textContent = item.name + " · " + (ui.stageLabels[item.stage] || item.stage);
+          lead.appendChild(option);
+        });
+      lead.value = current;
+    }
+    search.addEventListener("input", fill);
+    fill();
+    ui.store.getLeads(context.api).then((leads) => {
+      candidates = leads.filter((item) => !enrolled.has(item.id)).sort((a, b) => String(a.name).localeCompare(String(b.name), "pt-BR"));
+      fill();
+    }).catch((error) => context.toast(error.message, "error"));
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      save.disabled = true;
+      try {
+        // Meio-dia em Brasília, para a data não mudar com o fuso.
+        await context.api.setLeadOutcome(lead.value, klass.id, new Date(paidAt.value + "T12:00:00-03:00").toISOString());
+        ui.store.invalidateLeads();
+        context.closePanel();
+        context.toast("Aluno incluído na turma.", "success");
+        await reload();
+      } catch (error) {
+        context.toast(error.message, "error");
+        save.disabled = false;
+      }
+    });
+    return form;
+  }
+
+  async function renderClass(context, classId) {
+    const ui = window.CorexSdr;
+    context.clear(context.workspace);
+    context.workspace.appendChild(context.make("div", "loading-state", "Carregando turma..."));
+    try {
+      const data = await context.api.getClassAgenda();
+      const klass = data.classes.find((item) => item.id === classId);
+      if (!klass) throw new Error("Turma não encontrada.");
+      const [roster, goal] = await Promise.all([
+        context.api.getClassRoster(klass.id),
+        window.CorexScreens.goals ? window.CorexScreens.goals.getRowFor(context.api, klass).catch(() => null) : Promise.resolve(null),
+      ]);
+      const profile = context.currentProfile;
+      const reload = () => renderClass(context, classId);
+      const course = data.courses.find((item) => item.id === klass.course_id);
+      context.clear(context.workspace);
+
+      const toolbar = context.make("div", "screen-toolbar");
+      const title = context.make("div", "screen-toolbar-copy");
+      title.append(
+        context.make("p", "eyebrow", (course ? course.title : "Curso não encontrado") + " · " + (statusLabels[klass.status] || klass.status)),
+        context.make("h2", "", klass.name),
+        context.make("p", "", "Aulas: " + ui.formatDateOnly(klass.start_date) + (klass.end_date ? " a " + ui.formatDateOnly(klass.end_date) : "") + " · vendas: " + ui.formatDateOnly(klass.sales_open_date) + " a " + ui.formatDateOnly(klass.close_date)),
+      );
+      const actions = context.make("div", "lead-actions");
+      if (canIncludeStudent(profile) && !isClosed(klass)) {
+        const include = context.make("button", "button button-secondary", "Incluir aluno");
+        include.type = "button";
+        include.addEventListener("click", () => context.openPanel("Incluir aluno", includeForm(context, klass, roster.students, reload)));
+        actions.appendChild(include);
+      }
+      if (canManage(profile)) {
+        const edit = context.make("button", "button button-secondary", "Editar turma");
+        edit.type = "button";
+        edit.addEventListener("click", () => context.openPanel("Editar turma", classForm(context, data, klass, reload)));
+        actions.appendChild(edit);
+        if (!isClosed(klass)) {
+          const complete = context.make("button", "button button-primary", "Concluir turma");
+          complete.type = "button";
+          complete.addEventListener("click", async () => {
+            const count = roster.students.length;
+            const text = count ? "Concluir a turma? " + (count === 1 ? "O aluno recebe" : "Os " + count + " alunos recebem") + " o curso como feito e passam a ex-alunos." : "Concluir a turma sem alunos?";
+            if (!window.confirm(text)) return;
+            complete.disabled = true;
+            try {
+              await context.api.updateClass(klass.id, { status: "concluida" });
+              ui.store.invalidateCatalog();
+              ui.store.invalidateLeads();
+              context.toast("Turma concluída.", "success");
+              await reload();
+            } catch (error) {
+              context.toast(error.message, "error");
+              complete.disabled = false;
+            }
+          });
+          actions.appendChild(complete);
+        }
+      }
+      toolbar.append(title, actions);
+      context.workspace.appendChild(toolbar);
+
+      const scoreboard = context.make("section", "surface-card class-detail-card");
+      scoreboard.appendChild(context.make("h3", "", "Placar"));
+      const stats = context.make("div", "metric-grid");
+      const confirmed = roster.students.length;
+      const metrics = [["Alunos confirmados", confirmed], ["Interessados", roster.interested.length]];
+      if (goal) {
+        metrics.push(["Ponto de equilíbrio", goal.breakEven], ["Margem", goal.margin], ["Alunos necessários", goal.studentsNeeded], ["Faltam", Math.max(0, goal.studentsNeeded - confirmed)]);
+      }
+      metrics.forEach(([label, value]) => {
+        const metric = context.make("div", "metric");
+        metric.append(context.make("span", "", label), context.make("b", "", String(value)));
+        stats.appendChild(metric);
+      });
+      scoreboard.appendChild(stats);
+      if (goal && !goal.netRevenue) scoreboard.appendChild(context.make("p", "", "Sem preço cadastrado para o curso: o ponto de equilíbrio não pôde ser calculado."));
+      else if (goal && confirmed >= goal.studentsNeeded) scoreboard.appendChild(context.make("span", "badge success", "Meta de alunos atingida"));
+      else if (goal && confirmed >= goal.breakEven && goal.breakEven > 0) scoreboard.appendChild(context.make("span", "badge success", "Ponto de equilíbrio atingido"));
+      context.workspace.appendChild(scoreboard);
+
+      const offerFor = (leadId) => roster.offers.find((item) => item.lead_id === leadId);
+      const studentsCard = context.make("section", "surface-card class-detail-card");
+      studentsCard.appendChild(context.make("h3", "", "Alunos (" + confirmed + ")"));
+      if (!confirmed) studentsCard.appendChild(context.make("p", "", "Nenhum aluno com pagamento confirmado nesta turma."));
+      else {
+        studentsCard.appendChild(leadTable(context, ["Nome", "Etapa", "Pagamento", "Pago em"], roster.students.map((item) => {
+          const offer = offerFor(item.id);
+          return { id: item.id, cells: [item.name, ui.stageLabels[item.stage] || item.stage, offer ? (paymentLabels[offer.payment_method] || offer.payment_method) + " · " + money(offer.price) : "Registro manual", ui.formatDate(item.paid_at)] };
+        })));
+      }
+      context.workspace.appendChild(studentsCard);
+
+      const interestedCard = context.make("section", "surface-card class-detail-card");
+      interestedCard.appendChild(context.make("h3", "", "Interessados (" + roster.interested.length + ")"));
+      if (!roster.interested.length) interestedCard.appendChild(context.make("p", "", "Nenhum lead com interesse nesta turma ainda sem pagamento."));
+      else {
+        interestedCard.appendChild(leadTable(context, ["Nome", "Etapa", "Temperatura"], roster.interested.map((item) => ({
+          id: item.id,
+          cells: [item.name, ui.stageLabels[item.stage] || item.stage, temperatureLabels[item.temperature] || item.temperature || "Não informada"],
+        }))));
+      }
+      context.workspace.appendChild(interestedCard);
+    } catch (error) {
+      context.clear(context.workspace);
+      context.workspace.appendChild(context.make("div", "empty-state", error.message));
+    }
+  }
+
+  async function render(context, classId) {
+    if (classId) return renderClass(context, classId);
     const ui = window.CorexSdr;
     context.clear(context.workspace);
     context.workspace.appendChild(context.make("div", "loading-state", "Carregando agenda..."));
@@ -222,5 +446,5 @@
     }
   }
 
-  window.CorexScreens.agenda = Object.freeze({ render, isPast, validateDates, canManage });
+  window.CorexScreens.agenda = Object.freeze({ render, isPast, validateDates, canManage, canIncludeStudent });
 })();

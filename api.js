@@ -295,6 +295,29 @@
     };
   }
 
+  // Tela Turma: alunos (pagamento confirmado na turma), interessados e ofertas aceitas.
+  // A RLS de corex_leads decide quem cada conta enxerga.
+  async function getClassRoster(classId) {
+    const [studentResult, interestResult, offerResult] = await Promise.all([
+      client.from("corex_leads").select("id, name, stage, temperature, owner_id, paid_at").eq("converted_class_id", classId).order("name"),
+      client.from("corex_interests").select("lead_id").eq("class_id", classId),
+      client.from("corex_offers").select("lead_id, payment_method, price, status, created_at").eq("class_id", classId).eq("status", "aceita").order("created_at", { ascending: false }),
+    ]);
+    const students = throwIfError(studentResult, "Não foi possível carregar os alunos da turma.") || [];
+    const interestIds = [...new Set((throwIfError(interestResult, "Não foi possível carregar os interessados.") || []).map((item) => item.lead_id))];
+    const studentIds = new Set(students.map((item) => item.id));
+    const pendingIds = interestIds.filter((id) => !studentIds.has(id));
+    let interested = [];
+    if (pendingIds.length) {
+      interested = throwIfError(await client.from("corex_leads").select("id, name, stage, temperature, owner_id").in("id", pendingIds).order("name"), "Não foi possível carregar os interessados.") || [];
+    }
+    return { students, interested, offers: throwIfError(offerResult, "Não foi possível carregar as ofertas da turma.") || [] };
+  }
+
+  async function setLeadOutcome(leadId, classId, paidAt) {
+    return throwIfError(await client.rpc("corex_set_lead_outcome", { p_lead: leadId, p_class: classId, p_paid_at: paidAt }), "Não foi possível incluir o aluno na turma.");
+  }
+
   async function createClass(payload) {
     return throwIfError(await client.from("corex_classes").insert(payload).select("*").single(), "Não foi possível criar a turma.");
   }
@@ -600,6 +623,8 @@
     addInterest,
     updateInterest,
     getClassAgenda,
+    getClassRoster,
+    setLeadOutcome,
     createClass,
     updateClass,
     handoffToCloser,

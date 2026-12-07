@@ -25,21 +25,30 @@
     return Number(netRevenue) > 0 ? Math.ceil(Number(costs) / Number(netRevenue)) : 0;
   }
 
-  async function getRows(api) {
-    const ui = window.CorexSdr; const [catalog, metrics] = await Promise.all([ui.store.getCatalog(api, true), api.getGoalMetrics()]);
+  // Mesma conta para a tela Metas e para o placar da tela Turma.
+  function buildRow(catalog, metrics, klass) {
+    const ui = window.CorexSdr;
     const settings = Object.fromEntries(catalog.settings.map((item) => [item.key, Number(item.value)])); const rate = settings.conversion_rate || 0.1;
     const goldTier = catalog.tiers.find((item) => item.tier === "ouro") || { discount_pix: 0.15 };
     const pixMdr = settings.gateway_pix_mdr || 0.0119;
     const pixFixedFee = settings.gateway_pix_fixed_fee || 0.55;
-    return catalog.classes.filter((item) => item.status === "aberta").map((klass) => {
-      const price = catalog.prices.find((item) => item.course_id === klass.course_id);
-      const netRevenue = price ? calculateNetGoldPix(price.pix_price, goldTier.discount_pix, pixMdr, pixFixedFee) : 0;
-      const costs = Number(klass.fixed_cost_allocated || 0) + Number(klass.instructor_hours || 0) * Number(klass.instructor_hour_rate || 0);
-      const breakEven = calculateBreakEven(costs, netRevenue); const margin = Number(klass.goal_margin_students || settings.goal_margin_students || 2);
-      const studentsNeeded = breakEven + margin; const goalQualified = Math.ceil(studentsNeeded / rate); const metric = metrics.find((item) => item.class_id === klass.id) || { qualified_count: 0, paid_count: 0 };
-      const remaining = Math.max(0, goalQualified - Number(metric.qualified_count)); const days = usefulDaysUntil(klass.close_date, catalog.holidays); const daily = days > 0 ? Math.ceil(remaining / days) : remaining;
-      return { klass, course: ui.courseName(catalog, klass.course_id), breakEven, margin, studentsNeeded, goalQualified, qualified: Number(metric.qualified_count), paid: Number(metric.paid_count), remaining, days, daily, weekly: Math.min(remaining, daily * 5), netRevenue };
-    });
+    const price = catalog.prices.find((item) => item.course_id === klass.course_id);
+    const netRevenue = price ? calculateNetGoldPix(price.pix_price, goldTier.discount_pix, pixMdr, pixFixedFee) : 0;
+    const costs = Number(klass.fixed_cost_allocated || 0) + Number(klass.instructor_hours || 0) * Number(klass.instructor_hour_rate || 0);
+    const breakEven = calculateBreakEven(costs, netRevenue); const margin = Number(klass.goal_margin_students || settings.goal_margin_students || 2);
+    const studentsNeeded = breakEven + margin; const goalQualified = Math.ceil(studentsNeeded / rate); const metric = metrics.find((item) => item.class_id === klass.id) || { qualified_count: 0, paid_count: 0 };
+    const remaining = Math.max(0, goalQualified - Number(metric.qualified_count)); const days = usefulDaysUntil(klass.close_date, catalog.holidays); const daily = days > 0 ? Math.ceil(remaining / days) : remaining;
+    return { klass, course: ui.courseName(catalog, klass.course_id), breakEven, margin, studentsNeeded, goalQualified, qualified: Number(metric.qualified_count), paid: Number(metric.paid_count), remaining, days, daily, weekly: Math.min(remaining, daily * 5), netRevenue };
+  }
+
+  async function getRows(api) {
+    const ui = window.CorexSdr; const [catalog, metrics] = await Promise.all([ui.store.getCatalog(api, true), api.getGoalMetrics()]);
+    return catalog.classes.filter((item) => item.status === "aberta").map((klass) => buildRow(catalog, metrics, klass));
+  }
+
+  async function getRowFor(api, klass) {
+    const ui = window.CorexSdr; const [catalog, metrics] = await Promise.all([ui.store.getCatalog(api), api.getGoalMetrics()]);
+    return buildRow(catalog, metrics, klass);
   }
 
   async function render(context) {
@@ -51,5 +60,5 @@
       if (!rows.length) grid.appendChild(context.make("div", "empty-state", "Nenhuma turma aberta.")); context.workspace.appendChild(grid);
     } catch (error) { context.clear(context.workspace); context.workspace.appendChild(context.make("div", "empty-state", error.message)); }
   }
-  window.CorexScreens.goals = Object.freeze({ render, getRows, calculateNetGoldPix, calculateBreakEven });
+  window.CorexScreens.goals = Object.freeze({ render, getRows, getRowFor, calculateNetGoldPix, calculateBreakEven });
 })();
