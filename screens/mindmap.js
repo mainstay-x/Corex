@@ -43,6 +43,14 @@
     { id: "caneta", label: "Caneta" },
     { id: "serifa", label: "Serifada" },
   ];
+  // Tamanhos fixos do texto do tópico; "normal" é gravado como null (classes mm-size-* em styles.css).
+  const SIZES = [
+    { id: "pequena", label: "Pequena" },
+    { id: "normal", label: "Normal" },
+    { id: "media", label: "Média" },
+    { id: "grande", label: "Grande" },
+    { id: "enorme", label: "Muito grande" },
+  ];
   const MARKER_TITLES = { priority: "Prioridade", status: "Situação", flag: "Destaque" };
   const SYNC_LABELS = { saved: "Salvo", saving: "Salvando…", offline: "Sem conexão", error: "Erro ao salvar" };
 
@@ -85,6 +93,7 @@
       color: row.color || null,
       bold: Boolean(row.bold),
       font: FONTS.some((item) => item.id === row.font) ? row.font : null,
+      fontSize: SIZES.some((item) => item.id === row.font_size && item.id !== "normal") ? row.font_size : null,
       collapsed: Boolean(row.collapsed),
       markers: row.markers && typeof row.markers === "object" ? row.markers : {},
     };
@@ -102,13 +111,14 @@
       color: node.color,
       bold: node.bold,
       font: node.font || null,
+      font_size: node.fontSize || null,
       collapsed: node.collapsed,
       markers: node.markers || {},
     };
   }
 
   function newNode(parentId, sortOrder, fields) {
-    return Object.assign({ id: uuid(), parentId, sortOrder, side: null, text: "", note: null, color: null, bold: false, font: null, collapsed: false, markers: {} }, fields || {});
+    return Object.assign({ id: uuid(), parentId, sortOrder, side: null, text: "", note: null, color: null, bold: false, font: null, fontSize: null, collapsed: false, markers: {} }, fields || {});
   }
 
   // Texto colado na lista ou num quadro livre: os tópicos entram no mapa novo ao abrir.
@@ -163,6 +173,8 @@
     this.pos = new Map();
     this.els = new Map();
     this.selected = null;
+    this.selection = new Set();
+    this.marquee = null;
     this.editing = null;
     this.history = [];
     this.future = [];
@@ -342,6 +354,8 @@
     this.markDirty(states.keys());
     this.index();
     if (this.selected && !this.nodes.has(this.selected)) this.selected = this.rootId();
+    this.selection = new Set([...this.selection].filter((item) => this.nodes.has(item)));
+    if (this.selected && !this.selection.size) this.selection.add(this.selected);
     this.renderAll();
   };
 
@@ -497,7 +511,8 @@
     const historyPanel = make("div", "wb-panel wb-history");
     this.undoButton = this.iconButton("↶", "Desfazer (Ctrl+Z)", () => this.undo());
     this.redoButton = this.iconButton("↷", "Refazer (Ctrl+Y)", () => this.redo());
-    historyPanel.append(this.undoButton, this.redoButton);
+    const selectAll = this.iconButton("⬚", "Selecionar tudo (Ctrl+A)", () => this.selectAll());
+    historyPanel.append(this.undoButton, this.redoButton, selectAll);
     if (!this.canEdit) historyPanel.hidden = true;
 
     this.bar = make("div", "wb-panel wb-toolbar mm-bar");
@@ -655,7 +670,8 @@
     el.classList.toggle("is-bold", node.bold);
     const font = this.fontOf(id);
     if (font !== "padrao") el.classList.add("cx-font-" + font);
-    el.classList.toggle("is-selected", this.selected === id);
+    if (node.fontSize) el.classList.add("mm-size-" + node.fontSize);
+    el.classList.toggle("is-selected", this.selection.has(id));
     el.classList.toggle("is-editing", Boolean(this.editing && this.editing.id === id));
     el.classList.toggle("has-toggle", Boolean(kids.length && depth > 0));
     el.dataset.side = side;
@@ -681,7 +697,7 @@
       parts.toggle.textContent = node.collapsed ? String(this.descendants(id).length) : "−";
       parts.toggle.title = node.collapsed ? "Expandir ramo (Espaço)" : "Recolher ramo (Espaço)";
     }
-    parts.add.hidden = !(this.canEdit && this.selected === id && !this.editing);
+    parts.add.hidden = !(this.canEdit && this.selected === id && this.selection.size === 1 && !this.editing);
     parts.addLeft.hidden = parts.add.hidden || Boolean(this.nodes.get(id).parentId);
   };
 
@@ -860,12 +876,50 @@
 
   // Seleção e barra de ações
 
-  MindMap.prototype.select = function (id) {
-    const previous = this.selected;
-    this.selected = id && this.nodes.has(id) ? id : null;
-    [previous, this.selected].forEach((item) => { if (item && this.els.has(item)) this.paintNode(item); });
+  // Seleção: um tópico principal (this.selected) e o conjunto marcado (this.selection).
+  // Shift+clique soma ou tira um tópico; Shift+arrastar no fundo marca uma área; Ctrl+A marca tudo.
+  MindMap.prototype.select = function (id, opts) {
+    const before = new Set(this.selection);
+    const valid = id && this.nodes.has(id) ? id : null;
+    if (opts && opts.toggle && valid) {
+      if (this.selection.has(valid) && this.selection.size > 1) {
+        this.selection.delete(valid);
+        if (this.selected === valid) this.selected = [...this.selection].pop();
+      } else {
+        this.selection.add(valid);
+        this.selected = valid;
+      }
+    } else {
+      this.selection = new Set(valid ? [valid] : []);
+      this.selected = valid;
+    }
+    this.repaintSelection(before);
+  };
+
+  MindMap.prototype.selectMany = function (ids, add) {
+    const before = new Set(this.selection);
+    const list = ids.filter((item) => this.nodes.has(item));
+    if (!add) this.selection = new Set();
+    list.forEach((item) => this.selection.add(item));
+    if (list.length) this.selected = list[list.length - 1];
+    else if (!this.selection.size) this.selected = null;
+    this.repaintSelection(before);
+  };
+
+  MindMap.prototype.selectAll = function () {
+    this.finishEditing();
+    this.selectMany([...this.els.keys()], false);
+    this.stage.focus({ preventScroll: true });
+  };
+
+  MindMap.prototype.repaintSelection = function (before) {
+    new Set([...before, ...this.selection]).forEach((item) => { if (this.els.has(item)) this.paintNode(item); });
     this.popover.hidden = true;
     this.renderBar();
+  };
+
+  MindMap.prototype.selectedIds = function () {
+    return [...this.selection].filter((item) => this.nodes.has(item));
   };
 
   MindMap.prototype.renderBar = function () {
@@ -881,6 +935,25 @@
     const kids = this.children(id).length;
     const add = (button) => bar.appendChild(button);
     const sep = () => bar.appendChild(this.make("span", "wb-sep"));
+    const many = this.selectedIds();
+    if (many.length > 1) {
+      bar.appendChild(this.make("span", "mm-hint", many.length + " tópicos"));
+      if (this.canEdit) {
+        sep();
+        const fontButton = this.iconButton("Aa", "Fonte", () => this.openFontPicker(many));
+        fontButton.classList.add("mm-font-button");
+        add(fontButton);
+        add(this.iconButton("A↕", "Tamanho da fonte", () => this.openSizePicker(many)));
+        const allBold = many.every((item) => this.nodes.get(item).bold);
+        const bold = this.iconButton("B", "Negrito", () => this.change(() => { many.forEach((item) => { this.nodes.get(item).bold = !allBold; }); }));
+        bold.classList.add("mm-bold-button");
+        bold.classList.toggle("active", allBold);
+        add(bold);
+      }
+      sep();
+      add(this.iconButton("✕", "Limpar seleção (Esc)", () => this.select(null)));
+      return;
+    }
     if (this.canEdit) {
       if (isRoot) {
         add(this.iconButton("⇠", "Adicionar tópico à esquerda", () => this.addChild(id, "left")));
@@ -898,6 +971,7 @@
       const fontButton = this.iconButton("Aa", "Fonte", () => this.openFontPicker(id));
       fontButton.classList.add("mm-font-button", "cx-font-" + this.fontOf(id));
       add(fontButton);
+      add(this.iconButton("A↕", "Tamanho da fonte", () => this.openSizePicker([id])));
       const bold = this.iconButton("B", "Negrito", () => this.change(() => { node.bold = !node.bold; }));
       bold.classList.add("mm-bold-button");
       bold.classList.toggle("active", node.bold);
@@ -941,28 +1015,51 @@
     pop.hidden = false;
   };
 
-  MindMap.prototype.openFontPicker = function (id) {
+  MindMap.prototype.openFontPicker = function (target) {
     const pop = this.popover;
     pop.textContent = "";
-    const node = this.nodes.get(id);
-    const current = this.fontOf(id);
-    pop.appendChild(this.make("p", "wb-popover-title", node.parentId ? "Fonte do ramo" : "Fonte do mapa"));
+    const ids = (Array.isArray(target) ? target : [target]).filter((item) => this.nodes.has(item));
+    if (!ids.length) return;
+    const nodes = ids.map((item) => this.nodes.get(item));
+    const fonts = new Set(ids.map((item) => this.fontOf(item)));
+    const current = fonts.size === 1 ? [...fonts][0] : null;
+    const single = ids.length === 1 ? nodes[0] : null;
+    pop.appendChild(this.make("p", "wb-popover-title", single ? (single.parentId ? "Fonte do ramo" : "Fonte do mapa") : "Fonte dos " + ids.length + " tópicos"));
     const list = this.make("div", "mm-font-list");
     FONTS.forEach((font) => {
       const b = this.make("button", "wb-menu-item mm-font-option cx-font-" + font.id + (current === font.id ? " active" : ""), font.label);
       b.type = "button";
-      b.addEventListener("click", () => { pop.hidden = true; this.change(() => { node.font = font.id; }); });
+      b.addEventListener("click", () => { pop.hidden = true; this.change(() => { nodes.forEach((node) => { node.font = font.id; }); }); });
       list.appendChild(b);
     });
     pop.appendChild(list);
-    if (node.parentId) {
+    if (nodes.some((node) => node.parentId)) {
       const inherit = this.make("button", "wb-menu-item", "Usar a fonte do tópico acima");
       inherit.type = "button";
-      inherit.addEventListener("click", () => { pop.hidden = true; this.change(() => { node.font = null; }); });
+      inherit.addEventListener("click", () => { pop.hidden = true; this.change(() => { nodes.forEach((node) => { if (node.parentId) node.font = null; }); }); });
       pop.appendChild(inherit);
-    } else {
-      pop.appendChild(this.make("p", "mm-popover-hint", "Vale para todos os tópicos que não têm fonte própria."));
     }
+    if (single && !single.parentId) pop.appendChild(this.make("p", "mm-popover-hint", "Vale para todos os tópicos que não têm fonte própria."));
+    pop.hidden = false;
+  };
+
+  MindMap.prototype.openSizePicker = function (target) {
+    const pop = this.popover;
+    pop.textContent = "";
+    const ids = target.filter((item) => this.nodes.has(item));
+    if (!ids.length) return;
+    const nodes = ids.map((item) => this.nodes.get(item));
+    const sizes = new Set(nodes.map((node) => node.fontSize || "normal"));
+    const current = sizes.size === 1 ? [...sizes][0] : null;
+    pop.appendChild(this.make("p", "wb-popover-title", ids.length === 1 ? "Tamanho da fonte" : "Tamanho dos " + ids.length + " tópicos"));
+    const list = this.make("div", "mm-font-list");
+    SIZES.forEach((size) => {
+      const b = this.make("button", "wb-menu-item mm-size-option mm-size-sample-" + size.id + (current === size.id ? " active" : ""), size.label);
+      b.type = "button";
+      b.addEventListener("click", () => { pop.hidden = true; this.change(() => { nodes.forEach((node) => { node.fontSize = size.id === "normal" ? null : size.id; }); }); });
+      list.appendChild(b);
+    });
+    pop.appendChild(list);
     pop.hidden = false;
   };
 
@@ -1362,11 +1459,16 @@
     if (mod && key === "z" && !e.shiftKey) { e.preventDefault(); this.undo(); return; }
     if ((mod && key === "z" && e.shiftKey) || (mod && key === "y")) { e.preventDefault(); this.redo(); return; }
     if (mod && key === "0") { e.preventDefault(); this.centerRoot(); return; }
+    if (mod && key === "a") { e.preventDefault(); this.selectAll(); return; }
     if (mod && (key === "=" || key === "+")) { e.preventDefault(); this.stepZoom(1); return; }
     if (mod && (key === "-" || key === "_")) { e.preventDefault(); this.stepZoom(-1); return; }
     if (mod || e.altKey && !key.startsWith("Arrow")) return;
     if (key === " " && !this.selected) { e.preventDefault(); this.spaceDown = true; this.stage.classList.add("is-space"); return; }
     const id = this.selected;
+    if (this.selection.size > 1) {
+      if (key === "Escape") { e.preventDefault(); this.select(null); }
+      return;
+    }
     if (!id) {
       if (["Tab", "Enter", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) { e.preventDefault(); this.select(this.rootId()); }
       return;
@@ -1394,6 +1496,7 @@
     const id = this.nodeFromEvent(e);
     if (this.editing && id === this.editing.id) return;
     this.finishEditing();
+    if (!id && e.shiftKey) { this.startMarquee(e); return; }
     if (!id) {
       this.press = { background: true, x: e.clientX, y: e.clientY };
       this.startPan(e);
@@ -1401,8 +1504,41 @@
     }
     e.preventDefault();
     this.stage.focus({ preventScroll: true });
+    if (e.shiftKey) { this.select(id, { toggle: true }); return; }
     this.select(id);
     this.press = { id, x: e.clientX, y: e.clientY };
+  };
+
+  MindMap.prototype.startMarquee = function (e) {
+    e.preventDefault();
+    this.stage.focus({ preventScroll: true });
+    const box = this.make("div", "mm-marquee");
+    this.stage.appendChild(box);
+    this.marquee = { x: e.clientX, y: e.clientY, box };
+    this.updateMarquee(e);
+  };
+
+  MindMap.prototype.updateMarquee = function (e) {
+    const m = this.marquee;
+    const rect = this.stage.getBoundingClientRect();
+    m.left = Math.min(m.x, e.clientX);
+    m.top = Math.min(m.y, e.clientY);
+    m.right = Math.max(m.x, e.clientX);
+    m.bottom = Math.max(m.y, e.clientY);
+    Object.assign(m.box.style, { left: m.left - rect.left + "px", top: m.top - rect.top + "px", width: m.right - m.left + "px", height: m.bottom - m.top + "px" });
+  };
+
+  MindMap.prototype.finishMarquee = function () {
+    const m = this.marquee;
+    this.marquee = null;
+    m.box.remove();
+    if (m.right - m.left < 4 && m.bottom - m.top < 4) return;
+    const hits = [];
+    this.els.forEach((el, id) => {
+      const r = el.getBoundingClientRect();
+      if (r.right >= m.left && r.left <= m.right && r.bottom >= m.top && r.top <= m.bottom) hits.push(id);
+    });
+    this.selectMany(hits, true);
   };
 
   MindMap.prototype.startPan = function (e) {
@@ -1412,6 +1548,7 @@
   };
 
   MindMap.prototype.onPointerMove = function (e) {
+    if (this.marquee) { this.updateMarquee(e); return; }
     if (this.pan) {
       const dx = e.clientX - this.pan.x;
       const dy = e.clientY - this.pan.y;
@@ -1465,6 +1602,7 @@
   };
 
   MindMap.prototype.onPointerUp = function () {
+    if (this.marquee) { this.finishMarquee(); return; }
     if (this.pan) {
       const clickedBackground = this.press && this.press.background && !this.pan.moved;
       this.pan = null;

@@ -549,7 +549,7 @@
     const userId = session && session.user ? session.user.id : null;
     const [board, nodes, viewport, role] = await Promise.all([
       client.from("corex_boards").select("id, name, owner_id, kind, created_at, updated_at").eq("id", boardId).maybeSingle(),
-      client.from("corex_mindmap_nodes").select("id, parent_id, sort_order, side, text, note, color, bold, collapsed, markers").eq("board_id", boardId),
+      client.from("corex_mindmap_nodes").select("id, parent_id, sort_order, side, text, note, color, bold, font, font_size, collapsed, markers").eq("board_id", boardId),
       client.from("corex_board_viewports").select("x, y, zoom").eq("board_id", boardId).eq("user_id", userId).maybeSingle(),
       client.rpc("corex_board_role", { p_board: boardId }),
     ]);

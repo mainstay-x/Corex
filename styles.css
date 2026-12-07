@@ -1633,3 +1633,15 @@ textarea:focus {
 /* Tela Turma */
 .class-detail-card { margin-top: 14px; }
 .class-detail-card .table-shell { margin-top: 10px; }
+
+/* Mapa mental: tamanhos do texto e seleção por área */
+.mm-node.mm-size-pequena .mm-text { font-size: 0.8em; }
+.mm-node.mm-size-media .mm-text { font-size: 1.25em; max-width: 300px; }
+.mm-node.mm-size-grande .mm-text { font-size: 1.55em; max-width: 360px; }
+.mm-node.mm-size-enorme .mm-text { font-size: 2em; max-width: 460px; }
+.mm-size-option.mm-size-sample-pequena { font-size: 12px; }
+.mm-size-option.mm-size-sample-normal { font-size: 14px; }
+.mm-size-option.mm-size-sample-media { font-size: 17px; }
+.mm-size-option.mm-size-sample-grande { font-size: 21px; }
+.mm-size-option.mm-size-sample-enorme { font-size: 26px; }
+.mm-marquee { position: absolute; z-index: 5; border: 1.5px dashed var(--blue-600); background: rgba(8, 120, 232, 0.08); pointer-events: none; }
