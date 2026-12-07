@@ -19,6 +19,7 @@
     pageKicker: document.getElementById("page-kicker"),
     pageTitle: document.getElementById("page-title"),
     topbarActions: document.getElementById("topbar-actions"),
+    pageBack: document.getElementById("page-back"),
     profileAvatar: document.getElementById("profile-avatar"),
     profileName: document.getElementById("profile-name"),
     profileRole: document.getElementById("profile-role"),
@@ -132,6 +133,8 @@
     state.mfa = null;
     state.passwordEntered = false;
     elements.whatsappCost.hidden = true;
+    elements.pageBack.hidden = true;
+    if (routeFromHash()) window.history.replaceState(null, "", window.location.pathname + window.location.search);
     elements.appView.hidden = true;
     elements.loginView.hidden = false;
     elements.mfaForm.hidden = true;
@@ -177,9 +180,50 @@
     elements.appView.hidden = false;
     renderProfile();
     renderNavigation();
+    // Recarregar a página mantém a tela aberta (#/rota); sem rota, abre a primeira do menu.
+    const saved = routeFromHash();
     const first = navigationItems()[0] || { id: "home" };
-    navigate(first.id);
+    navigate(saved ? saved.route : first.id, saved ? saved.param : null, { reset: true });
   }
+
+  // Histórico do navegador: cada tela vira uma entrada #/rota/parâmetro.
+  // O botão Voltar do topo, o voltar do navegador e o do mouse usam o mesmo histórico.
+  function routeHash(route, param) {
+    return "#/" + route + (param ? "/" + encodeURIComponent(param) : "");
+  }
+
+  function routeFromHash() {
+    const match = window.location.hash.match(/^#\/([a-z_]+)(?:\/(.+))?$/);
+    if (!match) return null;
+    try { return { route: match[1], param: match[2] ? decodeURIComponent(match[2]) : null }; } catch (_error) { return null; }
+  }
+
+  function historyDepth() {
+    return window.history.state && typeof window.history.state.corexDepth === "number" ? window.history.state.corexDepth : null;
+  }
+
+  function recordRoute(options) {
+    const hash = routeHash(state.route, state.routeParam);
+    if (options.fromHistory) {
+      // Entrada já existe; só corrige o endereço se a rota foi recusada.
+      if (window.location.hash !== hash) window.history.replaceState({ corexDepth: historyDepth() || 0 }, "", hash);
+    } else if (options.reset || historyDepth() === null) {
+      window.history.replaceState({ corexDepth: 0 }, "", hash);
+    } else if (window.location.hash !== hash) {
+      window.history.pushState({ corexDepth: historyDepth() + 1 }, "", hash);
+    }
+    elements.pageBack.hidden = !(historyDepth() > 0);
+  }
+
+  elements.pageBack.addEventListener("click", () => {
+    if (historyDepth() > 0) window.history.back();
+  });
+
+  window.addEventListener("popstate", () => {
+    if (elements.appView.hidden || !state.profile) return;
+    const saved = routeFromHash();
+    if (saved) navigate(saved.route, saved.param, { fromHistory: true });
+  });
 
   function setBusy(button, busy, label) {
     button.disabled = busy;
@@ -367,13 +411,14 @@
     }
   }
 
-  function navigate(route, param) {
+  function navigate(route, param, options) {
     leaveCurrentScreen();
     const items = navigationItems();
     const allowed = items.some((item) => item.id === route) || (route === "lead" && items.some((item) => item.id === "leads" || item.id === "opportunities" || item.id === "payments"));
     state.route = allowed ? route : (navigationItems()[0] || { id: "home" }).id;
     state.routeParam = allowed ? param || null : null;
     setActiveNavigation(state.route);
+    recordRoute(options || {});
     elements.appView.classList.remove("mobile-nav-open");
     elements.sidebarScrim.hidden = true;
     closePanel();
