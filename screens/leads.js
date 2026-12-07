@@ -76,8 +76,27 @@
     return form;
   }
 
-  async function render(context) {
+  // Quadro kanban: colunas por etapa. O SDR arrasta entre as próprias etapas;
+  // Passagem ao Closer abre o checklist; oferta e pagamento só mudam pelas funções do Closer.
+  const BOARD_STAGES = ["novo", "contato_iniciado", "qualificado", "aula_gratuita", "oferta_apresentada", "passagem_closer", "link_enviado", "pagamento_pendente"];
+  const CLOSED_STAGES = ["pago", "perdido_adiado", "ex_aluno"];
+  const SDR_STAGES = ["novo", "contato_iniciado", "qualificado", "aula_gratuita", "perdido_adiado"];
+  const VIEW_KEY = "corex.leads.view";
+
+  function savedView() {
+    try { return localStorage.getItem(VIEW_KEY) === "quadro" ? "quadro" : "lista"; } catch (error) { return "lista"; }
+  }
+
+  // Filtro vindo do Briefing, como "retorno:vencido" ou "fonte:inbound,retorno:vencido".
+  function presetFilters(param) {
+    const preset = {};
+    String(param || "").split(",").forEach((part) => { const [key, value] = part.split(":"); if (key && value) preset[key] = value; });
+    return preset;
+  }
+
+  async function render(context, param) {
     const ui = window.CorexSdr;
+    const preset = presetFilters(param);
     context.clear(context.workspace); context.workspace.appendChild(context.make("div", "loading-state", "Carregando leads..."));
     try {
       const [catalog, leads] = await Promise.all([ui.store.getCatalog(context.api), ui.store.getLeads(context.api, true)]);
@@ -87,7 +106,20 @@
       copy.append(context.make("h2", "", "Pipeline SDR"), context.make("p", "", "Leads próprios e sem responsável, com próximos passos em evidência."));
       const create = context.make("button", "button button-primary", "Novo lead"); create.type = "button";
       create.addEventListener("click", () => context.openPanel("Novo lead", quickLeadForm(context, catalog, leads)));
-      toolbar.append(copy, create);
+      let view = savedView();
+      const viewSwitch = context.make("div", "view-switch"); viewSwitch.setAttribute("role", "group"); viewSwitch.setAttribute("aria-label", "Forma de exibição");
+      const viewButtons = [["lista", "Lista"], ["quadro", "Quadro"]].map(([id, label]) => {
+        const button = context.make("button", "view-switch-button", label); button.type = "button"; button.dataset.view = id;
+        button.addEventListener("click", () => { view = id; try { localStorage.setItem(VIEW_KEY, id); } catch (error) { /* sem armazenamento local */ } draw(); });
+        viewSwitch.appendChild(button); return button;
+      });
+      const actionsWrap = context.make("div", "screen-toolbar-actions"); actionsWrap.append(viewSwitch, create);
+      toolbar.append(copy, actionsWrap);
+      const profile = context.currentProfile;
+      const leadScreen = () => window.CorexScreens.lead;
+      const canMove = (lead) => SDR_STAGES.includes(lead.stage) && Boolean(leadScreen() && leadScreen().canRunSdrFlowFor(profile, lead));
+      const expanded = new Set();
+      let dragging = null;
 
       const filters = context.make("div", "filter-bar surface-card");
       const search = ui.input("lead-search", "search", "", false); search.placeholder = "Buscar nome, telefone ou e-mail";
@@ -99,6 +131,8 @@
       const origin = ui.select("filter-origin", [{ value: "brasileiro", label: "Brasileiros" }, { value: "estrangeiro", label: "Estrangeiros" }, { value: "indefinido", label: "Origem não identificada" }], "", true);
       origin.title = "Origem do lead";
       filters.append(search, stage, classFilter, source, temperature, followup, origin);
+      if (preset.retorno && [...followup.options].some((option) => option.value === preset.retorno)) followup.value = preset.retorno;
+      if (preset.fonte && [...source.options].some((option) => option.value === preset.fonte)) source.value = preset.fonte;
       const courseState = new Map();
       const courseFilter = context.make("div", "course-filter surface-card");
       courseFilter.appendChild(context.make("span", "course-filter-label", "Cursos feitos:"));
@@ -130,6 +164,8 @@
           return ad - bd;
         });
         resultCount.textContent = filtered.length === 1 ? "1 lead" : filtered.length + " leads";
+        viewButtons.forEach((button) => { const active = button.dataset.view === view; button.classList.toggle("active", active); button.setAttribute("aria-pressed", String(active)); });
+        if (view === "quadro") { drawBoard(filtered, now, activeStages); return; }
         const shell = context.make("div", "table-shell");
         if (!filtered.length) { shell.appendChild(context.make("div", "empty-state", "Nenhum lead encontrado.")); tableHost.appendChild(shell); return; }
         const table = context.make("table", "data-table"); const head = document.createElement("thead"); const hr = document.createElement("tr");
@@ -144,6 +180,77 @@
         });
         table.append(head, body); shell.appendChild(table); tableHost.appendChild(shell);
       }
+      function card(lead, now, activeStages) {
+        const item = context.make("article", "kanban-card"); item.tabIndex = 0; item.dataset.id = lead.id;
+        const interest = lead.interests[0]; const next = lead.open_followups[0];
+        item.appendChild(context.make("b", "kanban-card-name", lead.name));
+        item.appendChild(context.make("span", "kanban-card-course", interest ? ui.courseName(catalog, interest.course_id) + " · " + ui.className(catalog, interest.class_id) : "Curso não definido"));
+        const meta = context.make("div", "kanban-card-meta");
+        if (lead.temperature) meta.appendChild(context.make("span", "badge neutral kanban-temp kanban-temp-" + lead.temperature, lead.temperature));
+        if (next) meta.appendChild(context.make("span", "badge " + (new Date(next.due_at) < now ? "warning" : "neutral"), (new Date(next.due_at) < now ? "Vencido " : "") + ui.formatDate(next.due_at, true)));
+        else if (activeStages.has(lead.stage)) meta.appendChild(context.make("span", "badge neutral", "Sem próximo passo"));
+        item.appendChild(meta);
+        if (next && new Date(next.due_at) < now) item.classList.add("is-overdue");
+        const open = () => context.navigate("lead", lead.id);
+        item.addEventListener("click", open); item.addEventListener("keydown", (event) => { if (event.key === "Enter") open(); });
+        if (canMove(lead)) {
+          item.draggable = true; item.classList.add("is-draggable");
+          item.addEventListener("dragstart", (event) => { dragging = lead; item.classList.add("is-dragging"); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", lead.id); tableHost.classList.add("is-dragging"); });
+          item.addEventListener("dragend", () => { dragging = null; item.classList.remove("is-dragging"); tableHost.classList.remove("is-dragging"); tableHost.querySelectorAll(".kanban-column.is-over").forEach((col) => col.classList.remove("is-over")); });
+        }
+        return item;
+      }
+
+      // Etapa aceita o lead arrastado? Etapas do SDR e a passagem ao Closer (pelo checklist).
+      function accepts(stageId) {
+        return Boolean(dragging) && dragging.stage !== stageId && (SDR_STAGES.includes(stageId) || stageId === "passagem_closer");
+      }
+
+      async function moveLead(lead, stageId) {
+        if (stageId === "passagem_closer") {
+          leadScreen().openHandoff(context, lead, lead.interests, catalog, () => render(context, param));
+          return;
+        }
+        const previous = lead.stage;
+        lead.stage = stageId; draw();
+        try {
+          await context.api.updateLead(lead.id, { stage: stageId });
+          ui.store.invalidateLeads();
+          context.toast(lead.name + " em " + (ui.stageLabels[stageId] || stageId) + ".", "success");
+        } catch (error) {
+          lead.stage = previous; draw();
+          context.toast(error.message, "error");
+        }
+      }
+
+      function drawBoard(filtered, now, activeStages) {
+        const board = context.make("div", "kanban-board");
+        BOARD_STAGES.concat(CLOSED_STAGES).forEach((stageId) => {
+          const items = filtered.filter((lead) => lead.stage === stageId);
+          const closedStage = CLOSED_STAGES.includes(stageId);
+          if (stageId === "ex_aluno" && !items.length) return;
+          const collapsed = closedStage && !expanded.has(stageId);
+          const column = context.make("section", "kanban-column" + (collapsed ? " is-collapsed" : "") + (SDR_STAGES.includes(stageId) || stageId === "passagem_closer" ? " is-target" : " is-locked"));
+          column.dataset.stage = stageId;
+          const head = context.make("button", "kanban-column-head"); head.type = "button";
+          head.append(context.make("span", "kanban-column-title", ui.stageLabels[stageId] || stageId), context.make("span", "kanban-column-count", String(items.length)));
+          if (closedStage) { head.title = collapsed ? "Mostrar os leads" : "Recolher"; head.addEventListener("click", () => { if (expanded.has(stageId)) expanded.delete(stageId); else expanded.add(stageId); draw(); }); }
+          else head.tabIndex = -1;
+          column.appendChild(head);
+          column.addEventListener("dragover", (event) => { if (!accepts(stageId)) return; event.preventDefault(); event.dataTransfer.dropEffect = "move"; column.classList.add("is-over"); });
+          column.addEventListener("dragleave", (event) => { if (!column.contains(event.relatedTarget)) column.classList.remove("is-over"); });
+          column.addEventListener("drop", (event) => { column.classList.remove("is-over"); if (!accepts(stageId)) return; event.preventDefault(); const lead = dragging; dragging = null; moveLead(lead, stageId); });
+          if (!collapsed) {
+            const list = context.make("div", "kanban-column-list");
+            items.forEach((lead) => list.appendChild(card(lead, now, activeStages)));
+            if (!items.length) list.appendChild(context.make("p", "kanban-empty", "Nenhum lead"));
+            column.appendChild(list);
+          }
+          board.appendChild(column);
+        });
+        tableHost.appendChild(board);
+      }
+
       [search, stage, classFilter, source, temperature, followup, origin].forEach((control) => control.addEventListener("input", draw));
       context.workspace.append(toolbar, filters, courseFilter, resultCount, tableHost); draw();
     } catch (error) { context.clear(context.workspace); context.workspace.appendChild(context.make("div", "empty-state", error.message)); }

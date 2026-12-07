@@ -861,6 +861,8 @@ textarea:focus {
 .watcher-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
 .briefing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .briefing-block { padding: 18px; }
+.briefing-counter { border: 0; font: inherit; cursor: pointer; }
+.briefing-counter:hover { filter: brightness(0.96); text-decoration: underline; }
 .briefing-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; padding: 12px 3px; color: var(--ink); border: 0; border-bottom: 1px solid var(--line-soft); background: transparent; text-align: left; }
 .briefing-row:last-child { border-bottom: 0; }
 .briefing-row:not(.static-row):hover { color: var(--blue-700); }
@@ -1592,3 +1594,30 @@ textarea:focus {
   .sidebar-is-collapsed .brand-name.brand-logo-sidebar { display: block; }
   .sidebar-is-collapsed .brand-mark { display: none; }
 }
+
+/* Tela Leads: alternância Lista | Quadro e quadro kanban por etapa. */
+.screen-toolbar-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.view-switch { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.view-switch-button { padding: 7px 14px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: 600 13px "DM Sans", sans-serif; cursor: pointer; }
+.view-switch-button.active { background: var(--navy-900); color: #fff; }
+.kanban-board { display: flex; align-items: flex-start; gap: 12px; overflow-x: auto; padding-bottom: 12px; }
+.kanban-column { display: flex; flex: 0 0 264px; flex-direction: column; max-height: calc(100vh - 290px); border: 1px solid var(--line-soft); border-radius: var(--radius-md); background: #eef2f7; transition: background 120ms ease, box-shadow 120ms ease; }
+.kanban-column.is-collapsed { flex-basis: 150px; }
+.kanban-column-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border: 0; border-radius: var(--radius-md) var(--radius-md) 0 0; background: none; color: var(--navy-950); font: 700 13px "Manrope", sans-serif; text-align: left; cursor: default; }
+.kanban-column.is-collapsed .kanban-column-head, .kanban-column[data-stage="pago"] .kanban-column-head, .kanban-column[data-stage="perdido_adiado"] .kanban-column-head, .kanban-column[data-stage="ex_aluno"] .kanban-column-head { cursor: pointer; }
+.kanban-column-count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: #fff; color: var(--muted); font-size: 12px; text-align: center; }
+.kanban-column-list { display: grid; gap: 8px; overflow-y: auto; padding: 0 10px 12px; }
+.kanban-empty { margin: 6px 4px; color: var(--muted); font-size: 12px; }
+.kanban-card { display: grid; gap: 6px; padding: 11px 12px; border: 1px solid var(--line); border-left: 3px solid var(--blue-500); border-radius: 10px; background: var(--surface); box-shadow: 0 1px 2px rgba(13, 35, 66, 0.06); cursor: pointer; }
+.kanban-card:hover, .kanban-card:focus-visible { border-color: var(--blue-500); outline: none; }
+.kanban-card.is-overdue { border-left-color: var(--warning); }
+.kanban-card.is-draggable { cursor: grab; }
+.kanban-card.is-dragging { opacity: 0.4; }
+.kanban-card-name { color: var(--ink); font-size: 14px; }
+.kanban-card-course { color: var(--muted); font-size: 12px; }
+.kanban-card-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.badge.kanban-temp-quente { color: #c2410c; background: #fff1e8; }
+.badge.kanban-temp-frio { color: #1d6fb8; background: #e8f3fd; }
+.is-dragging .kanban-column.is-locked { opacity: 0.55; }
+.is-dragging .kanban-column.is-target { box-shadow: inset 0 0 0 2px rgba(8, 120, 232, 0.25); }
+.kanban-column.is-over { background: #e3efff; box-shadow: inset 0 0 0 2px var(--blue-600); }

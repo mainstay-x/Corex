@@ -11,6 +11,22 @@
     return Boolean(profile && (profile.role === "founder" || profile.is_admin || hasPermission(profile, "manage_all_leads")));
   }
 
+  // Quem conduz as etapas do SDR neste lead (ficha e Quadro da tela Leads).
+  function canRunSdrFlowFor(profile, lead) {
+    const sdrFlow = lead.owner_role === "sdr" || !lead.owner_role;
+    return Boolean(profile && sdrFlow && (canManageAll(profile) || (profile.role === "sdr" && (!lead.owner_id || lead.owner_id === profile.user_id))));
+  }
+
+  // Checklist de passagem ao Closer; a passagem só ocorre pela função corex_handoff_to_closer.
+  function openHandoff(context, lead, interests, catalog, onDone) {
+    const openClass = (interests || []).some((item) => catalog.classes.some((klass) => klass.id === item.class_id && klass.status === "aberta")); const checks = [Boolean(lead.sector || lead.job_role), openClass, Boolean(lead.price_requested_at)];
+    const form = context.make("form", "panel-form"); const section = context.make("section", "form-section"); section.appendChild(context.make("h3", "", "Checklist de passagem"));
+    [["Área preenchida", checks[0]], ["Curso com turma aberta", checks[1]], ["Pedido de preço registrado", checks[2]]].forEach(([label, ok]) => { const row = context.make("div", "detail-row"); row.append(context.make("span", "", label), context.make("span", "badge " + (ok ? "success" : "warning"), ok ? "Atendido" : "Pendente")); section.appendChild(row); });
+    const closer = ui().select("handoff-closer", catalog.closers.map((item) => ({ value: item.user_id, label: item.display_name })), "", true); closer.required = true; const note = document.createElement("textarea"); note.id = "handoff-note"; ui().field(context, section, "Closer", closer); ui().field(context, section, "Observação", note);
+    const confirm = context.make("button", "button button-primary", "Confirmar passagem"); confirm.type = "submit"; confirm.disabled = !checks.every(Boolean) || !catalog.closers.length; form.append(section, confirm);
+    form.addEventListener("submit", async (event) => { event.preventDefault(); if (!form.reportValidity() || confirm.disabled) return; confirm.disabled = true; try { await context.api.handoffToCloser(lead.id, closer.value, note.value.trim()); ui().store.invalidateLeads(); context.closePanel(); context.toast("Lead passado ao Closer.", "success"); if (onDone) onDone(); } catch (error) { context.toast(error.message, "error"); confirm.disabled = false; } }); context.openPanel("Passar ao Closer", form);
+  }
+
   function canEditLead(profile, lead) {
     return canManageAll(profile) || Boolean(profile && lead.owner_id === profile.user_id && ["sdr", "closer"].includes(profile.role));
   }
@@ -223,9 +239,7 @@
         const copilot = context.make("button", "button button-secondary", "Copiloto"); copilot.type = "button";
         copilot.addEventListener("click", () => window.CorexCopilot.open(context, { leadId, onFollowupCreated: reload })); actions.appendChild(copilot);
       }
-      const managesAll = canManageAll(profile);
-      const sdrFlow = data.lead.owner_role === "sdr" || !data.lead.owner_role;
-      const canRunSdrFlow = sdrFlow && (managesAll || (profile.role === "sdr" && (!data.lead.owner_id || data.lead.owner_id === profile.user_id)));
+      const canRunSdrFlow = canRunSdrFlowFor(profile, data.lead);
       const canRunCloserFlow = window.CorexCommerce && window.CorexCommerce.canCloseLead(profile, data.lead);
       if (canRunSdrFlow && !data.lead.price_requested_at) {
         const priceRequest = context.make("button", "button button-secondary", "Registrar pedido de preço"); priceRequest.type = "button";
@@ -234,14 +248,7 @@
       const stageButton = context.make("button", "button button-secondary", "Mudar etapa"); stageButton.type = "button";
       stageButton.addEventListener("click", () => { const stage = ui().select("lead-stage", ["novo", "contato_iniciado", "qualificado", "aula_gratuita", "perdido_adiado"].map((value) => ({ value, label: ui().stageLabels[value] })), data.lead.stage); context.openPanel("Mudar etapa", panelForm(context, "Etapa do SDR", [{ label: "Etapa", control: stage }], async () => { await context.api.updateLead(leadId, { stage: stage.value }); ui().store.invalidateLeads(); await reload(); })); });
       const handoff = context.make("button", "button button-primary", "Passar ao Closer"); handoff.type = "button";
-      const openClass = data.interests.some((item) => catalog.classes.some((klass) => klass.id === item.class_id && klass.status === "aberta")); const checks = [Boolean(data.lead.sector || data.lead.job_role), openClass, Boolean(data.lead.price_requested_at)];
-      handoff.addEventListener("click", () => {
-        const form = context.make("form", "panel-form"); const section = context.make("section", "form-section"); section.appendChild(context.make("h3", "", "Checklist de passagem"));
-        [["Área preenchida", checks[0]], ["Curso com turma aberta", checks[1]], ["Pedido de preço registrado", checks[2]]].forEach(([label, ok]) => { const row = context.make("div", "detail-row"); row.append(context.make("span", "", label), context.make("span", "badge " + (ok ? "success" : "warning"), ok ? "Atendido" : "Pendente")); section.appendChild(row); });
-        const closer = ui().select("handoff-closer", catalog.closers.map((item) => ({ value: item.user_id, label: item.display_name })), "", true); closer.required = true; const note = document.createElement("textarea"); note.id = "handoff-note"; ui().field(context, section, "Closer", closer); ui().field(context, section, "Observação", note);
-        const confirm = context.make("button", "button button-primary", "Confirmar passagem"); confirm.type = "submit"; confirm.disabled = !checks.every(Boolean) || !catalog.closers.length; form.append(section, confirm);
-        form.addEventListener("submit", async (event) => { event.preventDefault(); if (!form.reportValidity() || confirm.disabled) return; confirm.disabled = true; try { await context.api.handoffToCloser(leadId, closer.value, note.value.trim()); ui().store.invalidateLeads(); context.closePanel(); context.toast("Lead passado ao Closer.", "success"); context.navigate("leads"); } catch (error) { context.toast(error.message, "error"); confirm.disabled = false; } }); context.openPanel("Passar ao Closer", form);
-      });
+      handoff.addEventListener("click", () => openHandoff(context, data.lead, data.interests, catalog, () => context.navigate("leads")));
       if (canRunSdrFlow) actions.append(stageButton, handoff);
       if (canRunCloserFlow && data.lead.stage !== "pago" && data.lead.stage !== "perdido_adiado") {
         const lost = context.make("button", "button button-secondary", "Marcar perdido ou adiado");
@@ -270,5 +277,5 @@
       content.appendChild(views[activeTab]()); context.workspace.append(hero, tabs, content);
     } catch (error) { context.clear(context.workspace); context.workspace.appendChild(context.make("div", "empty-state", error.message)); }
   }
-  window.CorexScreens.lead = Object.freeze({ render });
+  window.CorexScreens.lead = Object.freeze({ render, openHandoff, canRunSdrFlowFor });
 })();
