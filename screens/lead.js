@@ -7,6 +7,8 @@
     return Boolean(profile && profile.permissions && profile.permissions[permission] === true);
   }
 
+  const TIER_LABELS = { normal: "Normal", ex_aluno: "Ex-aluno", bronze: "Bronze", prata: "Prata", ouro: "Ouro" };
+  function tierLabel(tier) { return TIER_LABELS[tier || "normal"] || String(tier); }
   function canManageAll(profile) {
     return Boolean(profile && (profile.role === "founder" || profile.is_admin || hasPermission(profile, "manage_all_leads")));
   }
@@ -80,14 +82,19 @@
       });
       interestCard.appendChild(toggle);
     });
-    interestCard.appendChild(context.make("p", "", "Nível: " + String(data.tier.tier || "normal").toUpperCase() + " · " + data.tier.trainings_count + " treinamentos"));
+    (data.courses || []).forEach((item) => {
+      const done = context.make("p", "", "Curso feito: " + ui().courseName(catalog, item.course_id) + (item.completed_at ? " · concluído em " + String(item.completed_at).slice(0, 10).split("-").reverse().join("/") : ""));
+      interestCard.appendChild(done);
+    });
+    interestCard.appendChild(context.make("p", "", "Nível: " + tierLabel(data.tier.tier) + " · " + data.tier.trainings_count + " treinamentos"));
+    if (data.tier.tier === "ex_aluno") interestCard.appendChild(context.make("span", "badge success", "Ex-aluno"));
     const addInterest = context.make("button", "button button-secondary", "Adicionar interesse"); addInterest.type = "button";
     addInterest.addEventListener("click", () => { const course = ui().select("interest-course", catalog.courses.map((item) => ({ value: item.id, label: item.title })), "", true); course.required = true; const klass = ui().select("interest-class", catalog.classes.map((item) => ({ value: item.id, label: item.name })), "", true); const notify = ui().select("interest-notify", [{ value: "false", label: "Não" }, { value: "true", label: "Sim" }], "false"); context.openPanel("Adicionar interesse", panelForm(context, "Curso e turma", [{ label: "Curso", control: course }, { label: "Turma", control: klass }, { label: "Avisar 15 dias antes da próxima turma", control: notify }], async () => { await context.api.addInterest({ lead_id: lead.id, course_id: course.value, class_id: klass.value || null, priority: data.interests.length + 1, notify_next_class: notify.value === "true" }); ui().store.invalidateLeads(); await reload(); })); }); if (editable) interestCard.appendChild(addInterest);
     const addCourse = context.make("button", "button button-secondary", "Adicionar curso feito"); addCourse.type = "button";
     addCourse.addEventListener("click", () => {
       const course = ui().select("completed-course", catalog.courses.map((item) => ({ value: item.id, label: item.title })), "", true); course.required = true;
       const completed = ui().input("completed-at", "date", "", false);
-      context.openPanel("Curso feito", panelForm(context, "Registro manual", [{ label: "Curso", control: course }, { label: "Conclusão", control: completed }], async () => { await context.api.addCompletedCourse({ lead_id: lead.id, course_id: course.value, completed_at: completed.value || null }); await reload(); }));
+      context.openPanel("Curso feito", panelForm(context, "Registro manual", [{ label: "Curso", control: course }, { label: "Conclusão", control: completed }], async () => { await context.api.addCompletedCourse({ lead_id: lead.id, course_id: course.value, completed_at: completed.value || null }); ui().store.invalidateLeads(); await reload(); }));
     });
     if (canManageAll(context.currentProfile) || hasPermission(context.currentProfile, "manage_students")) interestCard.appendChild(addCourse);
 
@@ -227,7 +234,7 @@
       let activeTab = initialTab || "resumo"; const reload = () => render(context, leadId, activeTab); context.clear(context.workspace);
       const hero = context.make("section", "lead-header surface-card"); const title = context.make("div");
       const ownerLabel = !data.lead.owner_id ? "Sem dono" : data.lead.owner_id === context.currentProfile.user_id ? context.currentProfile.display_name : "Outro responsável";
-      title.append(context.make("p", "eyebrow", ui().stageLabels[data.lead.stage] || data.lead.stage), context.make("h2", "", data.lead.name), context.make("p", "", (data.lead.phone || "Sem telefone") + " · nível " + (data.tier.tier || "normal") + " · " + ownerLabel));
+      title.append(context.make("p", "eyebrow", ui().stageLabels[data.lead.stage] || data.lead.stage), context.make("h2", "", data.lead.name), context.make("p", "", (data.lead.phone || "Sem telefone") + " · nível " + tierLabel(data.tier.tier) + " · " + ownerLabel));
       const actions = context.make("div", "lead-actions");
       const profile = context.currentProfile;
       const inboxAccess = profile.role === "sdr" || profile.role === "closer" || canManageAll(profile);

@@ -308,7 +308,12 @@
   }
 
   async function addCompletedCourse(payload) {
-    return throwIfError(await client.from("corex_lead_courses").upsert(payload).select("*"), "Não foi possível registrar o curso feito.");
+    // O banco só libera alterar completed_at (004); upsert tentaria regravar lead_id e course_id e seria recusado.
+    const inserted = await client.from("corex_lead_courses").insert(payload).select("*");
+    if (inserted.error && inserted.error.code === "23505") {
+      return throwIfError(await client.from("corex_lead_courses").update({ completed_at: payload.completed_at || null }).eq("lead_id", payload.lead_id).eq("course_id", payload.course_id).select("*"), "Não foi possível registrar o curso feito.");
+    }
+    return throwIfError(inserted, "Não foi possível registrar o curso feito.");
   }
 
   async function addInterest(payload) {
