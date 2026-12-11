@@ -472,20 +472,6 @@
     }
   }
 
-  // Enquanto o banco do A&M não existe, o ambiente não consulta dados, para não exibir registros da FlowCore.
-  function renderEnvPending() {
-    const item = navigationItems().find((entry) => entry.id === state.route);
-    setHeader(item ? item.label : "Início", "A&M");
-    clear(elements.workspace);
-    const card = make("section", "hero-card");
-    const copy = make("div", "hero-copy");
-    copy.appendChild(make("p", "eyebrow", "Ambiente A&M"));
-    copy.appendChild(make("h2", "", "A base de dados do A&M ainda não foi criada."));
-    copy.appendChild(make("p", "", "Este ambiente fica vazio até o banco próprio do A&M ser provisionado. Nenhum dado da FlowCore é exibido aqui."));
-    card.appendChild(copy);
-    elements.workspace.appendChild(card);
-  }
-
   function navigate(route, param, options) {
     leaveCurrentScreen();
     const items = navigationItems();
@@ -498,8 +484,7 @@
     elements.sidebarScrim.hidden = true;
     closePanel();
     setTopbarActions([]);
-    if (state.env === "am" && !config.amDataReady && state.route !== "users") renderEnvPending();
-    else if (state.route === "users") renderUsers();
+    if (state.route === "users") renderUsers();
     else if (state.route === "lead") { setHeader("Ficha do lead", "CRM"); window.CorexScreens.lead.render(screenContext(), state.routeParam); }
     else if (state.route === "briefing") { setHeader("Briefing", "Operação SDR"); window.CorexScreens.briefing.render(screenContext()); }
     else if (state.route === "leads") { setHeader("Leads", "Operação SDR"); window.CorexScreens.leads.render(screenContext(), state.routeParam); }
