@@ -3,7 +3,7 @@
 
   const api = window.CorexApi;
   const config = window.COREX_CONFIG;
-  const state = { profile: null, route: "home", routeParam: null, booting: false, leaveHandlers: [], mfa: null, passwordEntered: false, mfaTimer: null, mfaVerifying: false };
+  const state = { profile: null, route: "home", routeParam: null, booting: false, env: null, leaveHandlers: [], mfa: null, passwordEntered: false, mfaTimer: null, mfaVerifying: false };
 
   const elements = {
     loginView: document.getElementById("login-view"),
@@ -36,6 +36,11 @@
     whatsappCost: document.getElementById("whatsapp-cost"),
     statusClock: document.getElementById("status-clock"),
     toastRegion: document.getElementById("toast-region"),
+    launcherView: document.getElementById("launcher-view"),
+    launcherLogout: document.getElementById("launcher-logout"),
+    switchEnv: document.getElementById("switch-env"),
+    productEnv: document.getElementById("product-env"),
+    sidebarLogo: document.querySelector(".brand-logo-sidebar"),
     loginIntro: document.getElementById("login-intro"),
     mfaForm: document.getElementById("mfa-form"),
     mfaEnroll: document.getElementById("mfa-enroll"),
@@ -48,6 +53,41 @@
     mfaCancel: document.getElementById("mfa-cancel"),
   };
   const loginIntroText = elements.loginIntro.textContent;
+
+  // Ambientes do Corex. A escolha vale só para a aba aberta e some ao sair.
+  const ENVIRONMENTS = {
+    flowcore: { label: "FlowCore", title: "COREX | FlowCore Solutions", theme: "#f4f7fb" },
+    am: { label: "A&M", title: "COREX | A&M", theme: "#f7f4ec" },
+  };
+  const ENV_KEY = "corex.env";
+
+  function getEnv() {
+    let value = null;
+    try { value = window.sessionStorage.getItem(ENV_KEY); } catch (_error) { value = null; }
+    return ENVIRONMENTS[value] ? value : null;
+  }
+
+  function setEnv(value) {
+    try {
+      if (value) window.sessionStorage.setItem(ENV_KEY, value);
+      else window.sessionStorage.removeItem(ENV_KEY);
+    } catch (_error) { /* sem armazenamento: a escolha vale só até recarregar */ }
+    state.env = value;
+    window.CorexEnv = value;
+    applyEnv();
+  }
+
+  function applyEnv() {
+    const env = state.env;
+    const info = ENVIRONMENTS[env];
+    if (env) document.documentElement.dataset.env = env;
+    else delete document.documentElement.dataset.env;
+    document.title = info ? info.title : "COREX";
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", info ? info.theme : "#f4f7fb");
+    elements.productEnv.textContent = info ? info.label : "Comercial";
+    elements.sidebarLogo.src = "assets/" + (env === "am" ? "corex-logo-escuro.png" : "corex-logo-claro.png") + "?v=20261207-selecao";
+  }
 
   function clear(node) {
     while (node.firstChild) node.removeChild(node.firstChild);
@@ -136,6 +176,8 @@
     elements.pageBack.hidden = true;
     if (routeFromHash()) window.history.replaceState(null, "", window.location.pathname + window.location.search);
     elements.appView.hidden = true;
+    elements.launcherView.hidden = true;
+    setEnv(null);
     elements.loginView.hidden = false;
     elements.mfaForm.hidden = true;
     elements.loginForm.hidden = false;
@@ -165,6 +207,7 @@
         "Primeiro acesso: leia o QR code com o Google Authenticator ou o Microsoft Authenticator e digite o código gerado.";
     }
     elements.appView.hidden = true;
+    elements.launcherView.hidden = true;
     elements.loginView.hidden = false;
     elements.loginForm.hidden = true;
     elements.mfaForm.hidden = false;
@@ -174,9 +217,27 @@
     window.setTimeout(() => elements.mfaCode.focus(), 0);
   }
 
+  function showLauncher() {
+    leaveCurrentScreen();
+    setEnv(null);
+    elements.loginView.hidden = true;
+    elements.appView.hidden = true;
+    elements.launcherView.hidden = false;
+    if (routeFromHash()) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    const first = elements.launcherView.querySelector(".launcher-card");
+    if (first) first.focus();
+  }
+
   function showApp() {
     setLoginMessage("");
     elements.loginView.hidden = true;
+    if (!state.env) state.env = getEnv();
+    if (!state.env) {
+      showLauncher();
+      return;
+    }
+    setEnv(state.env);
+    elements.launcherView.hidden = true;
     elements.appView.hidden = false;
     renderProfile();
     renderNavigation();
@@ -411,6 +472,20 @@
     }
   }
 
+  // Enquanto o banco do A&M não existe, o ambiente não consulta dados, para não exibir registros da FlowCore.
+  function renderEnvPending() {
+    const item = navigationItems().find((entry) => entry.id === state.route);
+    setHeader(item ? item.label : "Início", "A&M");
+    clear(elements.workspace);
+    const card = make("section", "hero-card");
+    const copy = make("div", "hero-copy");
+    copy.appendChild(make("p", "eyebrow", "Ambiente A&M"));
+    copy.appendChild(make("h2", "", "A base de dados do A&M ainda não foi criada."));
+    copy.appendChild(make("p", "", "Este ambiente fica vazio até o banco próprio do A&M ser provisionado. Nenhum dado da FlowCore é exibido aqui."));
+    card.appendChild(copy);
+    elements.workspace.appendChild(card);
+  }
+
   function navigate(route, param, options) {
     leaveCurrentScreen();
     const items = navigationItems();
@@ -423,7 +498,8 @@
     elements.sidebarScrim.hidden = true;
     closePanel();
     setTopbarActions([]);
-    if (state.route === "users") renderUsers();
+    if (state.env === "am" && !config.amDataReady && state.route !== "users") renderEnvPending();
+    else if (state.route === "users") renderUsers();
     else if (state.route === "lead") { setHeader("Ficha do lead", "CRM"); window.CorexScreens.lead.render(screenContext(), state.routeParam); }
     else if (state.route === "briefing") { setHeader("Briefing", "Operação SDR"); window.CorexScreens.briefing.render(screenContext()); }
     else if (state.route === "leads") { setHeader("Leads", "Operação SDR"); window.CorexScreens.leads.render(screenContext(), state.routeParam); }
@@ -540,6 +616,25 @@
   });
 
   elements.logoutButton.addEventListener("click", async () => {
+    try {
+      await api.signOut();
+    } catch (error) {
+      toast(error.message, "error");
+    } finally {
+      showLogin("");
+    }
+  });
+
+  elements.launcherView.querySelectorAll(".launcher-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      setEnv(card.dataset.env);
+      showApp();
+    });
+  });
+
+  elements.switchEnv.addEventListener("click", showLauncher);
+
+  elements.launcherLogout.addEventListener("click", async () => {
     try {
       await api.signOut();
     } catch (error) {

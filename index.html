@@ -105,6 +105,29 @@
       </section>
     </main>
 
+    <main id="launcher-view" class="launcher-view" hidden>
+      <div class="launcher-inner">
+        <img class="brand-logo launcher-logo" src="assets/corex-logo-escuro.png?v=20261207-selecao" alt="COREX Enterprise" width="720" height="242" />
+        <p class="eyebrow">Escolha o ambiente</p>
+        <h1>Onde você vai trabalhar hoje?</h1>
+        <div class="launcher-cards">
+          <button class="launcher-card" type="button" data-env="flowcore">
+            <span class="launcher-card-dot" aria-hidden="true"></span>
+            <b>Ambiente FlowCore</b>
+            <small>Operação comercial da FlowCore Solutions.</small>
+            <span class="launcher-card-go" aria-hidden="true">Entrar →</span>
+          </button>
+          <button class="launcher-card" type="button" data-env="am">
+            <span class="launcher-card-dot" aria-hidden="true"></span>
+            <b>Ambiente A&amp;M</b>
+            <small>A&amp;M Incorporações e A&amp;M Educação.</small>
+            <span class="launcher-card-go" aria-hidden="true">Entrar →</span>
+          </button>
+        </div>
+        <button id="launcher-logout" class="button button-secondary launcher-logout" type="button">Sair</button>
+      </div>
+    </main>
+
     <div id="app-view" class="app-shell" hidden>
       <aside id="sidebar" class="sidebar">
         <div class="sidebar-head">
@@ -119,7 +142,7 @@
 
         <div class="product-label">
           <span class="product-dot"></span>
-          <span class="product-copy"><b>COREX</b><small>Comercial</small></span>
+          <span class="product-copy"><b>COREX</b><small id="product-env">Comercial</small></span>
         </div>
 
         <nav id="primary-nav" class="primary-nav" aria-label="Navegação principal"></nav>
@@ -132,6 +155,9 @@
               <small id="profile-role"></small>
             </span>
           </div>
+          <button id="switch-env" class="icon-button" type="button" aria-label="Trocar de ambiente" title="Trocar de ambiente">
+            <span aria-hidden="true">⇄</span>
+          </button>
           <button id="logout-button" class="icon-button" type="button" aria-label="Sair">
             <span aria-hidden="true">↗</span>
           </button>

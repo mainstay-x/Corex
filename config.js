@@ -7,6 +7,7 @@ window.COREX_CONFIG = Object.freeze({
   timeZone: "America/Sao_Paulo",
   appName: "COREX",
   environment: "Produção",
+  amDataReady: false,
   // Valores públicos do app da Meta, usados só na página whatsapp-cadastro.html.
   whatsappAppId: "1679117047131472",
   whatsappSignupConfigId: "1203604555322591",
