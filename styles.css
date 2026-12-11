@@ -1705,4 +1705,4 @@ html[data-env="am"] .toast { background: var(--navy-900); }
 .sidebar-footer .sidebar-profile { flex: 1 1 auto; }
 html[data-env="am"] .sidebar-footer { border-top-color: var(--line); }
 html[data-env="am"] .profile-avatar { border-color: var(--line); background: linear-gradient(145deg, var(--blue-600), var(--orange-500)); }
-.sidebar-is-collapsed #switch-env { display: none; }
+.switch-env-top { margin-left: 12px; white-space: nowrap; }

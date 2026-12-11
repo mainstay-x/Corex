@@ -39,6 +39,8 @@
     launcherView: document.getElementById("launcher-view"),
     launcherLogout: document.getElementById("launcher-logout"),
     switchEnv: document.getElementById("switch-env"),
+    switchEnvTop: document.getElementById("switch-env-top"),
+    switchEnvLabel: document.getElementById("switch-env-label"),
     productEnv: document.getElementById("product-env"),
     sidebarLogo: document.querySelector(".brand-logo-sidebar"),
     loginIntro: document.getElementById("login-intro"),
@@ -86,6 +88,7 @@
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", info ? info.theme : "#f4f7fb");
     elements.productEnv.textContent = info ? info.label : "Comercial";
+    elements.switchEnvLabel.textContent = info ? info.label + " · trocar" : "Ambiente";
     elements.sidebarLogo.src = "assets/" + (env === "am" ? "corex-logo-escuro.png" : "corex-logo-claro.png") + "?v=20261207-selecao";
   }
 
@@ -620,6 +623,7 @@
   });
 
   elements.switchEnv.addEventListener("click", showLauncher);
+  elements.switchEnvTop.addEventListener("click", showLauncher);
 
   elements.launcherLogout.addEventListener("click", async () => {
     try {
