@@ -59,7 +59,7 @@
   // Ambientes do Corex. A escolha vale só para a aba aberta e some ao sair.
   const ENVIRONMENTS = {
     flowcore: { label: "FlowCore", title: "COREX | FlowCore Solutions", theme: "#f4f7fb" },
-    am: { label: "A&M", title: "COREX | A&M", theme: "#f7f4ec" },
+    am: { label: "A&M", title: "COREX | A&M", theme: "#f6f5f1" },
   };
   const ENV_KEY = "corex.env";
 
