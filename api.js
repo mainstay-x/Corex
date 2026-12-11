@@ -594,7 +594,30 @@
     return client.auth.onAuthStateChange(callback);
   }
 
+  // CRM do ambiente A&M: schema "am" do mesmo projeto, com a mesma sessão de login.
+  const am = client.schema("am");
+
+  async function listAmLeads() {
+    return throwIfError(await am.from("leads").select("*").order("updated_at", { ascending: false }), "Não foi possível carregar os leads do A&M.") || [];
+  }
+
+  async function createAmLead(payload) {
+    return throwIfError(await am.from("leads").insert(payload).select("*").single(), "Não foi possível criar o lead.");
+  }
+
+  async function updateAmLead(id, changes) {
+    return throwIfError(await am.from("leads").update(changes).eq("id", id).select("*").single(), "Não foi possível atualizar o lead.");
+  }
+
+  async function deleteAmLead(id) {
+    return throwIfError(await am.from("leads").delete().eq("id", id), "Não foi possível excluir o lead.");
+  }
+
   window.CorexApi = Object.freeze({
+    listAmLeads,
+    createAmLead,
+    updateAmLead,
+    deleteAmLead,
     signIn,
     signOut,
     getSession,
