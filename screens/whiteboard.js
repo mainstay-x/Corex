@@ -175,6 +175,7 @@
 
   async function render(ctx, boardId) {
     if (typeof boardId === "string" && boardId.startsWith("mapa:")) return window.CorexScreens.mindmap.render(ctx, boardId.slice(5));
+    if (typeof boardId === "string" && boardId.startsWith("fluxo:")) return window.CorexScreens.flow.render(ctx, boardId.slice(6));
     if (boardId) return renderBoard(ctx, boardId);
     return renderList(ctx);
   }
@@ -225,6 +226,19 @@
         }
       });
       actions.push(mapButton);
+      const flowButton = make("button", "button button-primary", "Novo fluxo");
+      flowButton.type = "button";
+      flowButton.addEventListener("click", async () => {
+        flowButton.disabled = true;
+        try {
+          const board = await api.createFlow("Fluxo sem título");
+          navigate("boards", "fluxo:" + board.id);
+        } catch (error) {
+          toast(error.message, "error");
+          flowButton.disabled = false;
+        }
+      });
+      actions.push(flowButton);
       // Colar texto recuado na lista oferece criar um mapa com ele.
       const onPaste = async (e) => {
         const target = e.target;
@@ -261,7 +275,7 @@
     if (!boards.length) {
       const empty = make("div", "empty-state");
       empty.append(make("h3", "", "Nenhum quadro ainda"), make("p", "", founder
-        ? "Crie um quadro livre ou um mapa mental. Também dá para colar aqui um texto recuado e transformá-lo em mapa."
+        ? "Crie um quadro livre, um mapa mental ou um fluxo. Também dá para colar aqui um texto recuado e transformá-lo em mapa."
         : "Crie um quadro para organizar ideias com notas, formas e textos."));
       workspace.appendChild(empty);
       return;
@@ -272,24 +286,25 @@
       const open = make("button", "wb-board-open");
       open.type = "button";
       const isMap = board.kind === "mapa";
-      open.append(make("span", "wb-board-thumb" + (isMap ? " is-map" : ""), isMap ? "✺" : "▤"), make("strong", "", board.name), make("span", "wb-board-date", "Atualizado em " + formatDate(board.updated_at)));
-      open.addEventListener("click", () => navigate("boards", isMap ? "mapa:" + board.id : board.id));
+      const isFlow = board.kind === "fluxo";
+      open.append(make("span", "wb-board-thumb" + (isMap ? " is-map" : ""), isMap ? "✺" : isFlow ? "⑂" : "▤"), make("strong", "", board.name), make("span", "wb-board-date", "Atualizado em " + formatDate(board.updated_at)));
+      open.addEventListener("click", () => navigate("boards", isMap ? "mapa:" + board.id : isFlow ? "fluxo:" + board.id : board.id));
       card.appendChild(open);
       const isOwner = currentProfile && board.owner_id === currentProfile.user_id;
       const footer = make("div", "wb-board-footer");
       const tags = make("span", "wb-board-tags");
-      tags.append(make("span", "badge neutral", isMap ? "Mapa mental" : "Quadro livre"), make("span", "badge " + (isOwner ? "success" : "neutral"), isOwner ? (isMap ? "Seu mapa" : "Seu quadro") : "Compartilhado"));
+      tags.append(make("span", "badge neutral", isMap ? "Mapa mental" : isFlow ? "Fluxo" : "Quadro livre"), make("span", "badge " + (isOwner ? "success" : "neutral"), isOwner ? (isMap ? "Seu mapa" : isFlow ? "Seu fluxo" : "Seu quadro") : "Compartilhado"));
       footer.appendChild(tags);
       if (isOwner) {
         const remove = make("button", "button button-secondary wb-board-delete", "Excluir");
         remove.type = "button";
         remove.addEventListener("click", async () => {
-          if (!window.confirm("Excluir " + (isMap ? "o mapa" : "o quadro") + " \"" + board.name + "\"? Esta ação não pode ser desfeita.")) return;
+          if (!window.confirm("Excluir " + (isMap ? "o mapa" : isFlow ? "o fluxo" : "o quadro") + " \"" + board.name + "\"? Esta ação não pode ser desfeita.")) return;
           remove.disabled = true;
           try {
             await api.deleteBoard(board.id);
             card.remove();
-            toast(isMap ? "Mapa excluído." : "Quadro excluído.");
+            toast(isMap ? "Mapa excluído." : isFlow ? "Fluxo excluído." : "Quadro excluído.");
           } catch (error) {
             toast(error.message, "error");
             remove.disabled = false;
