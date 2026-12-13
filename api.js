@@ -502,6 +502,11 @@
     return throwIfError(await client.from("corex_boards").insert({ name: name || "Quadro sem título" }).select("id, name, owner_id, created_at, updated_at").single(), "Não foi possível criar o quadro.");
   }
 
+  // Fluxo (kind "fluxo"): criação restrita ao Founder pela política de acesso do banco.
+  async function createFlow(name) {
+    return throwIfError(await client.from("corex_boards").insert({ name: name || "Fluxo sem título", kind: "fluxo" }).select("id, name, owner_id, created_at, updated_at").single(), "Não foi possível criar o fluxo.");
+  }
+
   async function renameBoard(boardId, name) {
     return throwIfError(await client.from("corex_boards").update({ name }).eq("id", boardId).select("id, name").single(), "Não foi possível renomear o quadro.");
   }
@@ -677,6 +682,7 @@
     getMindmap,
     saveMindmapNodes,
     createBoard,
+    createFlow,
     renameBoard,
     deleteBoard,
     getBoard,
