@@ -535,7 +535,18 @@
     const fit = this.iconButton("⤢", "Enquadrar o mapa", () => this.fitAll());
     zoomPanel.append(zoomOut, this.zoomLabel, zoomIn, center, fit);
 
-    this.root.append(header, historyPanel, this.bar, this.popover, zoomPanel);
+    const layers = make("div", "wb-panel mm-layers");
+    const collapseAll = this.iconButton("Recolher tudo", "Recolher todos os ramos, deixando só a primeira camada", () => this.setLayer(1));
+    collapseAll.classList.add("mm-text-button");
+    this.layerLess = this.iconButton("−", "Recolher a camada mais profunda", () => this.setLayer(this.visibleLayer() - 1));
+    this.layerLabel = make("span", "wb-zoom-label mm-layer-label", "Camada 1");
+    this.layerLabel.title = "Camadas visíveis no mapa";
+    this.layerMore = this.iconButton("+", "Expandir a próxima camada", () => this.setLayer(this.visibleLayer() + 1));
+    const expandAll = this.iconButton("Expandir tudo", "Expandir todos os ramos", () => this.setLayer(this.layerCount()));
+    expandAll.classList.add("mm-text-button");
+    layers.append(collapseAll, this.layerLess, this.layerLabel, this.layerMore, expandAll);
+
+    this.root.append(header, historyPanel, this.bar, this.popover, zoomPanel, layers);
   };
 
   MindMap.prototype.mount = function () {
@@ -724,6 +735,64 @@
     visible.forEach((id) => this.paintNode(id));
     this.layout(visible);
     this.renderBar();
+    this.updateLayers();
+  };
+
+  // Camadas: a camada 1 são os ramos ligados ao tema central; a 2, os filhos deles, e assim por diante.
+
+  MindMap.prototype.layerCount = function () {
+    let max = 1;
+    const walk = (id, depth) => {
+      max = Math.max(max, depth);
+      this.children(id).forEach((child) => walk(child, depth + 1));
+    };
+    const root = this.rootId();
+    if (root) walk(root, 0);
+    return max;
+  };
+
+  MindMap.prototype.visibleLayer = function () {
+    let max = 1;
+    const walk = (id, depth) => {
+      max = Math.max(max, depth);
+      this.visibleChildren(id).forEach((child) => walk(child, depth + 1));
+    };
+    const root = this.rootId();
+    if (root) walk(root, 0);
+    return max;
+  };
+
+  MindMap.prototype.updateLayers = function () {
+    if (!this.layerLabel) return;
+    const total = this.layerCount();
+    const shown = this.visibleLayer();
+    this.layerLabel.textContent = "Camada " + shown + " de " + total;
+    this.layerLess.disabled = shown <= 1;
+    this.layerMore.disabled = shown >= total;
+  };
+
+  // Mostra até a camada indicada: recolhe os tópicos dessa camada e das mais fundas, expande os de cima.
+  MindMap.prototype.setLayer = function (layer) {
+    const root = this.rootId();
+    if (!root) return;
+    this.finishEditing();
+    const target = Math.max(1, Math.min(layer, this.layerCount()));
+    const apply = () => {
+      const walk = (id, depth) => {
+        const node = this.nodes.get(id);
+        const kids = this.children(id);
+        if (node.parentId) node.collapsed = kids.length > 0 && depth >= target;
+        kids.forEach((child) => walk(child, depth + 1));
+      };
+      walk(root, 0);
+    };
+    if (this.canEdit) this.change(apply);
+    else { apply(); this.renderAll(); }
+    if (this.selected && !this.els.has(this.selected)) {
+      let id = this.selected;
+      while (id && !this.els.has(id)) { const node = this.nodes.get(id); id = node ? node.parentId : null; }
+      this.select(id || root);
+    }
   };
 
   MindMap.prototype.layout = function (visibleSet) {
