@@ -507,8 +507,14 @@
     if (this.canEdit) this.nameButton.addEventListener("click", () => this.editName());
     this.syncBadge = make("span", "wb-sync");
     header.append(back, make("span", "badge neutral mm-kind", "Mapa mental"), this.nameButton, this.syncBadge);
-    header.appendChild(this.iconButton("⭳", "Exportar como OPML", () => this.exportOpml()));
-    if (this.canEdit) header.appendChild(this.iconButton("⭱", "Importar OPML neste mapa (entra abaixo do tópico selecionado)", () => this.importOpml()));
+    const exportButton = this.iconButton("Exportar", "Exportar o mapa como OPML", () => this.exportOpml());
+    exportButton.classList.add("mm-text-button");
+    header.appendChild(exportButton);
+    if (this.canEdit) {
+      const importButton = this.iconButton("Importar", "Importar um OPML neste mapa (entra abaixo do tópico selecionado)", () => this.importOpml());
+      importButton.classList.add("mm-text-button");
+      header.appendChild(importButton);
+    }
 
     const historyPanel = make("div", "wb-panel wb-history");
     this.undoButton = this.iconButton("↶", "Desfazer (Ctrl+Z)", () => this.undo());
