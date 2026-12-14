@@ -226,6 +226,23 @@
         }
       });
       actions.push(mapButton);
+      const opmlButton = make("button", "button button-secondary", "Importar OPML");
+      opmlButton.type = "button";
+      opmlButton.addEventListener("click", async () => {
+        opmlButton.disabled = true;
+        try {
+          const file = await window.CorexOpml.pickFile();
+          if (!file) return;
+          const parsed = window.CorexOpml.parse(file.text);
+          if (parsed.error) { toast(parsed.error, "error"); return; }
+          await createMindmapFromOutline(ctx, parsed.roots, parsed.title || file.name || "Mapa importado");
+        } catch (error) {
+          toast(error.message, "error");
+        } finally {
+          opmlButton.disabled = false;
+        }
+      });
+      actions.push(opmlButton);
       const flowButton = make("button", "button button-primary", "Novo fluxo");
       flowButton.type = "button";
       flowButton.addEventListener("click", async () => {

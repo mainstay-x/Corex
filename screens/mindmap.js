@@ -507,6 +507,8 @@
     if (this.canEdit) this.nameButton.addEventListener("click", () => this.editName());
     this.syncBadge = make("span", "wb-sync");
     header.append(back, make("span", "badge neutral mm-kind", "Mapa mental"), this.nameButton, this.syncBadge);
+    header.appendChild(this.iconButton("⭳", "Exportar como OPML", () => this.exportOpml()));
+    if (this.canEdit) header.appendChild(this.iconButton("⭱", "Importar OPML neste mapa (entra abaixo do tópico selecionado)", () => this.importOpml()));
 
     const historyPanel = make("div", "wb-panel wb-history");
     this.undoButton = this.iconButton("↶", "Desfazer (Ctrl+Z)", () => this.undo());
@@ -1423,6 +1425,34 @@
     });
     if (first) { this.select(first); this.ensureVisible(first); }
     return total;
+  };
+
+  // OPML
+
+  MindMap.prototype.exportOpml = function () {
+    this.finishEditing();
+    this.index();
+    const rootId = this.rootId();
+    if (!rootId || !window.CorexOpml) return;
+    const tree = (id) => {
+      const node = this.nodes.get(id);
+      return { text: node.text, note: node.note || null, status: node.markers && node.markers.status ? node.markers.status : null, children: this.children(id).map(tree) };
+    };
+    window.CorexOpml.download(this.boardName, tree(rootId));
+  };
+
+  MindMap.prototype.importOpml = async function () {
+    if (!this.canEdit || !window.CorexOpml) return;
+    try {
+      const file = await window.CorexOpml.pickFile();
+      if (!file) return;
+      const parsed = window.CorexOpml.parse(file.text);
+      if (parsed.error) { this.ctx.toast(parsed.error, "error"); return; }
+      const added = this.insertOutline(this.selected || this.rootId(), parsed.roots);
+      if (added) this.ctx.toast(added + (added === 1 ? " tópico importado." : " tópicos importados."), "success");
+    } catch (error) {
+      this.ctx.toast(error.message, "error");
+    }
   };
 
   MindMap.prototype.onPaste = function (e) {
