@@ -507,6 +507,9 @@
     if (this.canEdit) this.nameButton.addEventListener("click", () => this.editName());
     this.syncBadge = make("span", "wb-sync");
     header.append(back, make("span", "badge neutral mm-kind", "Mapa mental"), this.nameButton, this.syncBadge);
+    const presentButton = this.iconButton("Apresentar", "Apresentar o mapa em tela cheia, sem os controles", () => this.startPresentation());
+    presentButton.classList.add("mm-text-button");
+    header.appendChild(presentButton);
     const exportButton = this.iconButton("Exportar", "Exportar o mapa como OPML", () => this.exportOpml());
     exportButton.classList.add("mm-text-button");
     header.appendChild(exportButton);
@@ -546,7 +549,14 @@
     expandAll.classList.add("mm-text-button");
     layers.append(collapseAll, this.layerLess, this.layerLabel, this.layerMore, expandAll);
 
-    this.root.append(header, historyPanel, this.bar, this.popover, zoomPanel, layers);
+    this.presentExit = make("div", "mm-present-exit");
+    this.presentExit.hidden = true;
+    const exit = make("button", "mm-present-exit-button", "Sair da apresentação");
+    exit.type = "button";
+    exit.addEventListener("click", () => this.stopPresentation());
+    this.presentExit.append(exit, make("span", "mm-present-exit-hint", "← → camadas · Home recolhe · End expande · Esc sai"));
+
+    this.root.append(header, historyPanel, this.bar, this.popover, zoomPanel, layers, this.presentExit);
   };
 
   MindMap.prototype.mount = function () {
@@ -560,6 +570,8 @@
     this.on(document, "keydown", (e) => this.onKeyDown(e));
     this.on(document, "keyup", (e) => { if (e.key === " ") { this.spaceDown = false; this.stage.classList.remove("is-space"); } });
     this.on(document, "paste", (e) => this.onPaste(e));
+    this.on(document, "fullscreenchange", () => this.onFullscreenChange());
+    this.on(this.root, "mousemove", () => this.showPresentExit());
     this.on(document, "pointerdown", (e) => {
       if (!this.popover.contains(e.target) && !this.bar.contains(e.target)) this.popover.hidden = true;
     });
@@ -596,6 +608,7 @@
   };
 
   MindMap.prototype.destroy = function () {
+    if (this.presenting) this.stopPresentation();
     this.finishEditing();
     this.listeners.splice(0).forEach((off) => off());
     window.clearTimeout(this.viewTimer);
@@ -1502,6 +1515,56 @@
     return total;
   };
 
+  // Apresentação: tela cheia só com o mapa. A edição fica desligada e o recolher e expandir
+  // valem só na tela; ao sair, os ramos voltam como estavam.
+
+  MindMap.prototype.startPresentation = function () {
+    if (this.presenting) return;
+    this.finishEditing();
+    this.select(null);
+    this.popover.hidden = true;
+    this.presenting = true;
+    this.presentState = { canEdit: this.canEdit, collapsed: new Map([...this.nodes].map(([id, node]) => [id, node.collapsed])) };
+    this.canEdit = false;
+    this.fsEntered = false;
+    this.root.classList.add("is-presenting");
+    this.presentExit.hidden = false;
+    this.showPresentExit();
+    if (this.root.requestFullscreen) this.root.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+    this.renderAll();
+    this.stage.focus({ preventScroll: true });
+    window.setTimeout(() => { if (this.presenting) this.fitAll(); }, 250);
+  };
+
+  MindMap.prototype.stopPresentation = function () {
+    if (!this.presenting) return;
+    this.presenting = false;
+    window.clearTimeout(this.presentExitTimer);
+    this.root.classList.remove("is-presenting", "show-exit");
+    this.presentExit.hidden = true;
+    const state = this.presentState;
+    this.presentState = null;
+    this.canEdit = state.canEdit;
+    state.collapsed.forEach((collapsed, id) => { const node = this.nodes.get(id); if (node) node.collapsed = collapsed; });
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    this.renderAll();
+    window.setTimeout(() => { if (!this.presenting) this.fitAll(); }, 250);
+    this.stage.focus({ preventScroll: true });
+  };
+
+  MindMap.prototype.onFullscreenChange = function () {
+    if (!this.presenting) return;
+    if (document.fullscreenElement === this.root) { this.fsEntered = true; window.setTimeout(() => { if (this.presenting) this.fitAll(); }, 150); return; }
+    if (this.fsEntered) this.stopPresentation();
+  };
+
+  MindMap.prototype.showPresentExit = function () {
+    if (!this.presenting) return;
+    this.root.classList.add("show-exit");
+    window.clearTimeout(this.presentExitTimer);
+    this.presentExitTimer = window.setTimeout(() => this.root.classList.remove("show-exit"), 2500);
+  };
+
   // OPML
 
   MindMap.prototype.exportOpml = function () {
@@ -1555,6 +1618,16 @@
   // Teclado
 
   MindMap.prototype.onKeyDown = function (e) {
+    if (this.presenting && this.root.isConnected) {
+      const key = e.key;
+      if (key === "Escape") { e.preventDefault(); this.stopPresentation(); }
+      else if (key === "ArrowRight" || key === "PageDown") { e.preventDefault(); this.setLayer(this.visibleLayer() + 1); }
+      else if (key === "ArrowLeft" || key === "PageUp") { e.preventDefault(); this.setLayer(this.visibleLayer() - 1); }
+      else if (key === "Home") { e.preventDefault(); this.setLayer(1); }
+      else if (key === "End") { e.preventDefault(); this.setLayer(this.layerCount()); }
+      else if (key === "f" || key === "F") { e.preventDefault(); this.fitAll(); }
+      return;
+    }
     if (!this.root.isConnected || this.editing) return;
     const target = e.target;
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
