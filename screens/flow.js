@@ -5,6 +5,7 @@
   // Fluxo (quadro do tipo "fluxo"): nós com tipo, saídas por resposta e setas entre eles.
   // Nós e setas ficam em corex_board_objects, com type flow_node e flow_edge.
 
+  const HISTORY_LIMIT = 100;
   const NODE_W = 280;
   const MIN_ZOOM = 0.2;
   const MAX_ZOOM = 2;
@@ -95,6 +96,10 @@
     this.viewTimer = null;
     this.saving = false;
     this.listeners = [];
+    this.history = [];
+    this.future = [];
+    this.base = this.captureStates();
+    this.checkpointTimer = null;
     this.build();
   }
 
@@ -158,6 +163,10 @@
     };
     if (this.canEdit) {
       Object.keys(KINDS).forEach((kind) => button(KINDS[kind].icon + " " + KINDS[kind].label, "Adicionar " + KINDS[kind].label.toLowerCase(), () => this.addNode(kind), "fl-add fl-add-" + kind));
+      bar.appendChild(make("span", "fl-sep"));
+      this.undoButton = button("Desfazer", "Desfazer (Ctrl+Z)", () => this.undo());
+      this.redoButton = button("Refazer", "Refazer (Ctrl+Shift+Z)", () => this.redo());
+      this.updateHistoryButtons();
       bar.appendChild(make("span", "fl-sep"));
       button("Organizar", "Organizar da esquerda para a direita", () => this.autoLayout());
       this.deleteButton = button("Excluir", "Excluir a seleção (Delete)", () => this.deleteSelection(), "fl-danger");
@@ -569,6 +578,10 @@
     const tag = e.target && e.target.tagName;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (e.target && e.target.isContentEditable)) return;
     if (!this.root.isConnected) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const key = String(e.key).toLowerCase();
+    if (mod && key === "z" && !e.shiftKey) { e.preventDefault(); this.undo(); return; }
+    if ((mod && key === "z" && e.shiftKey) || (mod && key === "y")) { e.preventDefault(); this.redo(); return; }
     if ((e.key === "Delete" || e.key === "Backspace") && this.sel) { e.preventDefault(); this.deleteSelection(); }
     else if (e.key === "Escape") this.select(null);
   };
@@ -681,6 +694,114 @@
     this.ctx.toast("Importados " + created.length + " nós e " + parsed.edges.length + " ligações" + (skipped ? " (" + skipped + " aviso" + (skipped > 1 ? "s" : "") + ": " + parsed.warnings[0] + ")" : "") + ".", skipped ? "error" : "success");
   };
 
+  // ---- Desfazer e refazer ----
+  Flow.prototype.captureStates = function () {
+    const states = new Map();
+    this.nodes.forEach((n, id) => states.set(id, { type: "node", x: n.x, y: n.y, width: n.width, height: n.height, props: JSON.parse(JSON.stringify(n.props)), createdBy: n.createdBy }));
+    this.edges.forEach((e, id) => states.set(id, { type: "edge", props: JSON.parse(JSON.stringify(e.props)), createdBy: e.createdBy }));
+    return states;
+  };
+
+  const stateKey = (st) => (st ? st.type + JSON.stringify([st.x, st.y, st.props]) : "");
+
+  Flow.prototype.queueCheckpoint = function () {
+    if (this.applying || this.checkpointTimer) return;
+    this.checkpointTimer = setTimeout(() => { this.checkpointTimer = null; this.checkpoint(); }, 0);
+  };
+
+  Flow.prototype.checkpoint = function () {
+    if (this.applying || !this.canEdit) return;
+    const current = this.captureStates();
+    const before = new Map();
+    const after = new Map();
+    new Set([...this.base.keys(), ...current.keys()]).forEach((id) => {
+      const a = this.base.get(id) || null;
+      const b = current.get(id) || null;
+      if (stateKey(a) !== stateKey(b)) { before.set(id, a); after.set(id, b); }
+    });
+    this.base = current;
+    if (!before.size) return;
+    const last = this.history[this.history.length - 1];
+    const sameIds = last && last.after.size === after.size && [...after.keys()].every((id) => last.after.has(id));
+    const textEdit = [...after.keys()].every((id) => before.get(id) && after.get(id) && before.get(id).x === after.get(id).x && before.get(id).y === after.get(id).y);
+    if (sameIds && textEdit && Date.now() - last.time < 1500) {
+      last.after = after;
+      last.time = Date.now();
+    } else {
+      this.history.push({ before, after, time: Date.now() });
+      if (this.history.length > HISTORY_LIMIT) this.history.shift();
+    }
+    this.future = [];
+    this.updateHistoryButtons();
+  };
+
+  Flow.prototype.applyStates = function (states) {
+    this.applying = true;
+    try {
+      states.forEach((st, id) => {
+        const isNode = st ? st.type === "node" : this.nodes.has(id);
+        if (isNode) {
+          if (!st) {
+            this.nodes.delete(id);
+            const el = this.els.get(id);
+            if (el) el.remove();
+            this.els.delete(id);
+            this.deleted.add(id);
+            this.dirty.delete(id);
+          } else {
+            const node = { id, x: st.x, y: st.y, width: st.width, height: st.height, props: JSON.parse(JSON.stringify(st.props)), createdBy: st.createdBy };
+            this.nodes.set(id, node);
+            this.renderNode(node);
+            this.markDirty(id);
+          }
+        } else if (!st) {
+          this.edges.delete(id);
+          const group = this.edgeEls.get(id);
+          if (group) group.remove();
+          this.edgeEls.delete(id);
+          this.deleted.add(id);
+          this.dirty.delete(id);
+        } else {
+          this.edges.set(id, { id, props: JSON.parse(JSON.stringify(st.props)), createdBy: st.createdBy });
+          this.markDirty(id);
+        }
+      });
+      this.nodes.forEach((node) => this.measure(node));
+      this.hint.hidden = this.nodes.size > 0;
+      this.select(null);
+      this.updateEdges();
+      this.scheduleSave();
+    } finally {
+      this.applying = false;
+      if (this.checkpointTimer) { clearTimeout(this.checkpointTimer); this.checkpointTimer = null; }
+      this.base = this.captureStates();
+    }
+  };
+
+  Flow.prototype.undo = function () {
+    if (!this.canEdit) return;
+    if (this.checkpointTimer) { clearTimeout(this.checkpointTimer); this.checkpointTimer = null; this.checkpoint(); }
+    const entry = this.history.pop();
+    if (!entry) return;
+    this.future.push(entry);
+    this.applyStates(entry.before);
+    this.updateHistoryButtons();
+  };
+
+  Flow.prototype.redo = function () {
+    if (!this.canEdit) return;
+    const entry = this.future.pop();
+    if (!entry) return;
+    this.history.push(entry);
+    this.applyStates(entry.after);
+    this.updateHistoryButtons();
+  };
+
+  Flow.prototype.updateHistoryButtons = function () {
+    if (this.undoButton) this.undoButton.disabled = !this.history.length;
+    if (this.redoButton) this.redoButton.disabled = !this.future.length;
+  };
+
   // ---- Salvamento ----
   Flow.prototype.markDirty = function (id) {
     this.deleted.delete(id);
@@ -690,6 +811,7 @@
 
   Flow.prototype.scheduleSave = function () {
     if (!this.canEdit) return;
+    this.queueCheckpoint();
     this.sync.textContent = "Salvando…";
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => this.save(), SAVE_DELAY);
