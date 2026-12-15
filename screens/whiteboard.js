@@ -256,6 +256,25 @@
         }
       });
       actions.push(flowButton);
+      const flowImport = make("button", "button button-secondary", "Importar fluxo");
+      flowImport.type = "button";
+      flowImport.addEventListener("click", async () => {
+        flowImport.disabled = true;
+        try {
+          const file = await window.CorexFlowIO.pickFile();
+          if (!file) return;
+          const parsed = window.CorexFlowIO.parse(file.text);
+          if (parsed.error) { toast(parsed.error, "error"); return; }
+          const board = await api.createFlow(parsed.name || file.name || "Fluxo importado");
+          window.CorexScreens.flow.queueImport(board.id, parsed);
+          navigate("boards", "fluxo:" + board.id);
+        } catch (error) {
+          toast(error.message, "error");
+        } finally {
+          flowImport.disabled = false;
+        }
+      });
+      actions.push(flowImport);
       // Colar texto recuado na lista oferece criar um mapa com ele.
       const onPaste = async (e) => {
         const target = e.target;

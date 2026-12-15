@@ -34,6 +34,8 @@
     return { id: row.id, x: Number(row.x), y: Number(row.y), width: Number(row.width) || NODE_W, height: Number(row.height) || 80, props: row.props || {}, createdBy: row.created_by || null };
   }
 
+  const pendingImports = new Map();
+
   async function render(ctx, boardId) {
     const { workspace, make, clear, api, toast, navigate, onLeave } = ctx;
     clear(workspace);
@@ -57,6 +59,11 @@
     const flow = new Flow(ctx, data, boardId);
     workspace.appendChild(flow.root);
     flow.mount();
+    const queued = pendingImports.get(boardId);
+    if (queued) {
+      pendingImports.delete(boardId);
+      requestAnimationFrame(() => requestAnimationFrame(() => flow.importParsed(queued)));
+    }
     onLeave(() => {
       flow.destroy();
       workspace.classList.remove("wb-mode");
@@ -156,6 +163,8 @@
       this.deleteButton = button("Excluir", "Excluir a seleção (Delete)", () => this.deleteSelection(), "fl-danger");
       this.deleteButton.disabled = true;
     }
+    button("Exportar", "Baixar o fluxo em JSON do Corex", () => this.exportFile(), "fl-text");
+    if (this.canEdit) button("Importar", "Importar JSON do Corex ou Mermaid", () => this.importFile(), "fl-text");
     button("Ajustar", "Ajustar à tela", () => this.fit());
     button("−", "Diminuir", () => this.zoomBy(1 / 1.25));
     this.zoomLabel = make("span", "fl-zoom", "100%");
@@ -567,13 +576,20 @@
   // ---- Organização automática: camadas da esquerda para a direita ----
   Flow.prototype.autoLayout = function () {
     if (!this.nodes.size) return;
-    const ids = [...this.nodes.keys()];
+    this.layoutNodes([...this.nodes.keys()], 0, 0);
+    this.updateEdges();
+    this.fit();
+  };
+
+  Flow.prototype.layoutNodes = function (list, x0, y0) {
+    const ids = list.slice();
+    const inSet = new Set(ids);
     const depth = new Map(ids.map((id) => [id, 0]));
     for (let pass = 0; pass < ids.length; pass++) {
       let changed = false;
       this.edges.forEach((edge) => {
         const a = edge.props.from, b = edge.props.to;
-        if (!depth.has(a) || !depth.has(b)) return;
+        if (!inSet.has(a) || !inSet.has(b)) return;
         if (depth.get(b) < depth.get(a) + 1 && depth.get(a) + 1 < ids.length) { depth.set(b, depth.get(a) + 1); changed = true; }
       });
       if (!changed) break;
@@ -586,14 +602,14 @@
     });
     const gapY = 50, gapX = 130;
     const heights = new Map();
-    layers.forEach((list, d) => heights.set(d, list.reduce((sum, id) => sum + this.nodes.get(id).height + gapY, -gapY)));
+    layers.forEach((items, d) => heights.set(d, items.reduce((sum, id) => sum + this.nodes.get(id).height + gapY, -gapY)));
     const tallest = Math.max(...heights.values());
-    layers.forEach((list, d) => {
+    layers.forEach((items, d) => {
       let y = (tallest - heights.get(d)) / 2;
-      list.forEach((id) => {
+      items.forEach((id) => {
         const node = this.nodes.get(id);
-        node.x = d * (NODE_W + gapX);
-        node.y = Math.round(y);
+        node.x = Math.round(x0 + d * (NODE_W + gapX));
+        node.y = Math.round(y0 + y);
         y += node.height + gapY;
         const el = this.els.get(id);
         el.style.left = node.x + "px";
@@ -601,8 +617,68 @@
         this.markDirty(id);
       });
     });
+  };
+
+  // ---- Exportar e importar ----
+  Flow.prototype.exportFile = function () {
+    window.CorexFlowIO.download(this.boardName, [...this.nodes.values()], [...this.edges.values()]);
+  };
+
+  Flow.prototype.importFile = async function () {
+    try {
+      const file = await window.CorexFlowIO.pickFile();
+      if (!file) return;
+      const parsed = window.CorexFlowIO.parse(file.text);
+      if (parsed.error) { this.ctx.toast(parsed.error, "error"); return; }
+      this.importParsed(parsed);
+    } catch (error) {
+      this.ctx.toast(error.message, "error");
+    }
+  };
+
+  Flow.prototype.importParsed = function (parsed) {
+    if (!this.canEdit) return;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity;
+    this.nodes.forEach((n) => { minX = Math.min(minX, n.x); minY = Math.min(minY, n.y); maxX = Math.max(maxX, n.x + n.width); });
+    const hadNodes = this.nodes.size > 0;
+    const ids = new Map();
+    const created = [];
+    parsed.nodes.forEach((item) => {
+      const id = newId();
+      ids.set(item.key, id);
+      const hasPos = Number.isFinite(item.x) && Number.isFinite(item.y);
+      const node = { id, x: hasPos ? item.x : 0, y: hasPos ? item.y : 0, width: NODE_W, height: 80, props: item.props, createdBy: this.userId, hasPos };
+      this.nodes.set(id, node);
+      created.push(node);
+      this.renderNode(node);
+    });
+    this.measureAll();
+    let placed = created.filter((n) => n.hasPos);
+    parsed.edges.forEach((edge) => {
+      const from = ids.get(edge.from), to = ids.get(edge.to);
+      if (from && to) this.setEdge(from, edge.port, to);
+    });
+    const startX = hadNodes ? maxX + 160 : 0;
+    const startY = hadNodes ? minY : 0;
+    if (placed.length === created.length) {
+      const ox = Math.min(...created.map((n) => n.x)), oy = Math.min(...created.map((n) => n.y));
+      created.forEach((n) => {
+        n.x = Math.round(n.x - ox + startX);
+        n.y = Math.round(n.y - oy + startY);
+        const el = this.els.get(n.id);
+        el.style.left = n.x + "px";
+        el.style.top = n.y + "px";
+        this.markDirty(n.id);
+      });
+    } else {
+      this.layoutNodes(created.map((n) => n.id), startX, startY);
+    }
+    created.forEach((n) => delete n.hasPos);
+    this.hint.hidden = true;
     this.updateEdges();
     this.fit();
+    const skipped = (parsed.warnings || []).length;
+    this.ctx.toast("Importados " + created.length + " nós e " + parsed.edges.length + " ligações" + (skipped ? " (" + skipped + " aviso" + (skipped > 1 ? "s" : "") + ": " + parsed.warnings[0] + ")" : "") + ".", skipped ? "error" : "success");
   };
 
   // ---- Salvamento ----
@@ -650,5 +726,5 @@
     }
   };
 
-  window.CorexScreens.flow = Object.freeze({ render });
+  window.CorexScreens.flow = Object.freeze({ render, queueImport: (boardId, parsed) => pendingImports.set(boardId, parsed) });
 })();
