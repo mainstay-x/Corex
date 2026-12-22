@@ -1810,3 +1810,15 @@ html[data-env="am"] .profile-avatar { border-color: var(--line); background: lin
   .closing-column small { overflow: hidden; font-size: 8px; text-overflow: clip; white-space: normal; }
   .closing-row { grid-template-columns: 112px minmax(0, 1fr) 24px; gap: 8px; font-size: 12px; }
 }
+
+/* Menu por seções */
+.primary-nav { gap: 2px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.primary-nav .nav-button { min-height: 40px; flex: 0 0 auto; }
+.nav-group { margin: 16px 0 5px; padding: 0 13px; color: #6f86a3; font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.nav-group:first-child { margin-top: 0; }
+.nav-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+
+@media (min-width: 781px) {
+  .sidebar-is-collapsed .nav-group { height: 1px; margin: 9px 8px; padding: 0; overflow: hidden; background: rgba(143, 164, 189, 0.25); color: transparent; }
+  .sidebar-is-collapsed .nav-group:first-child { display: none; }
+}

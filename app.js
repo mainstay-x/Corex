@@ -311,41 +311,83 @@
   function navigationItems() {
     const profile = state.profile;
     const items = [];
-    if (state.env === "am") return [{ id: "am_leads", label: "CRM", icon: "◎" }];
+    if (state.env === "am") return [{ id: "am_leads", label: "CRM" }];
     const sdrAccess = profile && (profile.role === "sdr" || profile.role === "founder" || profile.is_admin || hasPermission(profile, "manage_all_leads"));
     const closerAccess = profile && (profile.role === "closer" || profile.role === "founder" || profile.is_admin || hasPermission(profile, "manage_all_leads"));
     const billingAccess = profile && (profile.role === "founder" || profile.is_admin || hasPermission(profile, "manage_billing"));
     if (sdrAccess) {
       items.push(
-        { id: "briefing", label: "Briefing", icon: "◫" },
-        { id: "leads", label: "Leads", icon: "◎" },
+        { id: "briefing", label: "Briefing" },
+        { id: "leads", label: "Leads" },
       );
     }
-    if (sdrAccess || closerAccess) items.push({ id: "inbox", label: "Inbox", icon: "✉" });
-    if (closerAccess) items.push({ id: "opportunities", label: "Oportunidades", icon: "◇" });
-    if (sdrAccess || closerAccess) items.push({ id: "followups", label: "Retornos", icon: "◷" });
-    if (sdrAccess || closerAccess || hasPermission(profile, "manage_classes")) items.push({ id: "agenda", label: "Agenda de cursos", icon: "▦" });
-    if (billingAccess) items.push({ id: "payments", label: "Pagamentos", icon: "▣" });
-    if (sdrAccess || closerAccess || billingAccess) items.push({ id: "messages", label: "Mensagens", icon: "◌" });
-    if (sdrAccess) items.push({ id: "goals", label: "Metas", icon: "◇" });
-    if (profile && (profile.role === "founder" || profile.is_admin)) items.push({ id: "closing", label: "Fechamento", icon: "◈" });
-    if (!items.length) items.push({ id: "home", label: "Início", icon: "⌂" });
-    if (profile) items.push({ id: "boards", label: "Quadros", icon: "▤" });
-    if (canManageUsers(state.profile)) items.push({ id: "users", label: "Usuários", icon: "◎" });
+    if (sdrAccess || closerAccess) items.push({ id: "inbox", label: "Conversas" });
+    if (closerAccess) items.push({ id: "opportunities", label: "Oportunidades" });
+    if (sdrAccess || closerAccess) items.push({ id: "followups", label: "Retornos" });
+    if (sdrAccess || closerAccess || hasPermission(profile, "manage_classes")) items.push({ id: "agenda", label: "Agenda de cursos" });
+    if (billingAccess) items.push({ id: "payments", label: "Pagamentos" });
+    if (sdrAccess || closerAccess || billingAccess) items.push({ id: "messages", label: "Envios e custos" });
+    if (sdrAccess) items.push({ id: "goals", label: "Metas" });
+    if (profile && (profile.role === "founder" || profile.is_admin)) items.push({ id: "closing", label: "Fechamento" });
+    if (!items.length) items.push({ id: "home", label: "Início" });
+    if (profile) items.push({ id: "boards", label: "Quadros" });
+    if (canManageUsers(state.profile)) items.push({ id: "users", label: "Usuários" });
     return items;
+  }
+
+  // Seções do menu. Cada conta vê só as seções em que tem alguma tela liberada.
+  const NAV_GROUPS = [
+    { label: "Geral", ids: ["home"] },
+    { label: "Vendas", ids: ["briefing", "leads", "am_leads", "opportunities", "followups", "goals"] },
+    { label: "WhatsApp", ids: ["inbox", "messages"] },
+    { label: "Cursos e financeiro", ids: ["agenda", "payments", "closing"] },
+    { label: "Tools", ids: ["boards"] },
+    { label: "Administração", ids: ["users"] },
+  ];
+  const NAV_ICONS = {
+    home: "M4 11 12 4l8 7M6 9.5V20h12V9.5",
+    briefing: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
+    leads: "M4 5h16l-6 8v6l-4-2v-4z",
+    am_leads: "M4 5h16l-6 8v6l-4-2v-4z",
+    opportunities: "M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1-5.4-3-5.4 3 1.1-6.1L3.2 9.4l6.1-.8z",
+    followups: "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 7.5V12l3 2",
+    goals: "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z",
+    inbox: "M4 5h16v11H10l-4 4v-4H4z",
+    messages: "M4 20h16M7 16v-5M12 16V6M17 16v-8",
+    agenda: "M4 6h16v14H4zM4 10h16M8 3.5V8M16 3.5V8",
+    payments: "M3 6h18v12H3zM3 10h18M6.5 14.5h4",
+    closing: "M12 3.5v17M16.5 7.5c-.8-1.3-2.4-2-4.5-2-2.6 0-4.3 1.2-4.3 3 0 4.200 9 2 9 6.500 0 2-1.900 3.300-4.700 3.300-2.400 0-4.200-.9-5-2.500",
+    boards: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+    users: "M9 5a3.500 3.500 0 1 1 0 7 3.500 3.500 0 0 1 0-7zM3 19.500c.5-3.300 2.800-5 6-5s5.500 1.700 6 5M16 5.500a3 3 0 0 1 0 6M17.500 14.800c2 .6 3.200 2.200 3.500 4.700",
+  };
+
+  function navIcon(id) {
+    const holder = make("span", "nav-icon");
+    holder.setAttribute("aria-hidden", "true");
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", NAV_ICONS[id] || NAV_ICONS.home);
+    svg.appendChild(path);
+    holder.appendChild(svg);
+    return holder;
   }
 
   function renderNavigation() {
     clear(elements.primaryNav);
-    navigationItems().forEach((item) => {
-      const button = make("button", "nav-button");
-      button.type = "button";
-      button.dataset.route = item.id;
-      const icon = make("span", "nav-icon", item.icon);
-      icon.setAttribute("aria-hidden", "true");
-      button.append(icon, make("span", "nav-label", item.label));
-      button.addEventListener("click", () => navigate(item.id));
-      elements.primaryNav.appendChild(button);
+    const items = navigationItems();
+    const groups = NAV_GROUPS.map((group) => ({ label: group.label, items: group.ids.map((id) => items.find((item) => item.id === id)).filter(Boolean) })).filter((group) => group.items.length);
+    groups.forEach((group) => {
+      if (groups.length > 1) elements.primaryNav.appendChild(make("p", "nav-group", group.label));
+      group.items.forEach((item) => {
+        const button = make("button", "nav-button");
+        button.type = "button";
+        button.dataset.route = item.id;
+        button.title = item.label;
+        button.append(navIcon(item.id), make("span", "nav-label", item.label));
+        button.addEventListener("click", () => navigate(item.id));
+        elements.primaryNav.appendChild(button);
+      });
     });
   }
 
@@ -500,9 +542,9 @@
     else if (state.route === "payments") { setHeader("Pagamentos", "Controle manual"); window.CorexScreens.payments.render(screenContext()); }
     else if (state.route === "closing") { setHeader("Fechamento do ano", "Financeiro"); window.CorexScreens.closing.render(screenContext(), state.routeParam); }
     else if (state.route === "goals") { setHeader("Metas", "Operação SDR"); window.CorexScreens.goals.render(screenContext()); }
-    else if (state.route === "inbox") { setHeader("Inbox", "WhatsApp"); window.CorexScreens.inbox.render(screenContext(), state.routeParam); }
+    else if (state.route === "inbox") { setHeader("Conversas", "WhatsApp"); window.CorexScreens.inbox.render(screenContext(), state.routeParam); }
     else if (state.route === "boards") { setHeader("Quadros", "Whiteboard"); window.CorexScreens.whiteboard.render(screenContext(), state.routeParam); }
-    else if (state.route === "messages") { setHeader("Mensagens", "WhatsApp"); window.CorexScreens.messages.render(screenContext()); }
+    else if (state.route === "messages") { setHeader("Envios e custos", "WhatsApp"); window.CorexScreens.messages.render(screenContext()); }
     else renderHome();
     refreshWhatsappCost();
     elements.workspace.focus();
