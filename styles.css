@@ -1850,3 +1850,51 @@ html[data-env="am"] .profile-avatar { border-color: var(--line); background: lin
   .plan-step input { grid-row: 1 / span 3; }
   .plan-step .plan-text, .plan-step .badge { grid-column: 2; justify-self: start; }
 }
+
+/* Login: paleta neutra (o azul fica no ambiente FlowCore) */
+.login-view {
+  background: #121315;
+  color: #eceef1;
+  grid-template-columns: minmax(420px, 1.15fr) minmax(420px, 0.85fr);
+}
+.login-brand {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.05), transparent 55%),
+    linear-gradient(160deg, #0e0f11 0%, #17191c 60%, #1d2024 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+}
+.login-brand::after { display: none; }
+.login-orb { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.login-brand .eyebrow { color: #b9bec6; }
+.login-brand h1 { font-weight: 700; letter-spacing: -0.05em; }
+.login-brand h1 span { color: #aeb3bb; }
+.login-brand-copy > p:last-child { color: rgba(236, 238, 241, 0.62); }
+.login-brand-copy { margin: auto 0 0; padding-bottom: 28px; }
+.login-brand-foot { color: rgba(236, 238, 241, 0.4); }
+.login-panel { background: #121315; }
+.login-card h2 { color: #f3f4f6; }
+.login-card .eyebrow { color: #aeb3bb; }
+.login-intro { color: #9aa0a9; }
+.login-card label { color: #c8ccd2; }
+.login-card input {
+  color: #f3f4f6;
+  background: #1a1c1f;
+  border-color: #2b2e33;
+}
+.login-card input::placeholder { color: #6d727b; }
+.login-card input:focus { border-color: #cfd3d9; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.1); outline: none; }
+.login-card .input-action { color: #b9bec6; }
+.login-card .button-primary {
+  color: #111214;
+  background: linear-gradient(115deg, #f2f3f5, #c4c8ce);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+}
+.login-card .button-secondary { color: #e1e3e7; background: #1a1c1f; border-color: #2b2e33; }
+.login-card .mfa-secret { color: #e1e3e7; background: #1a1c1f; border-color: #2b2e33; }
+.login-card .mfa-secret-label,
+.login-card .mfa-timer { color: #9aa0a9; }
+.login-help { color: #6d727b; }
+@media (max-width: 780px) {
+  .login-view { background: #121315; }
+  .mobile-brand { margin-bottom: 40px; }
+}
