@@ -149,6 +149,8 @@
       const tableHost = context.make("div");
 
       function draw() {
+        const oldBoard = tableHost.querySelector(".kanban-board"); const keepLeft = oldBoard ? oldBoard.scrollLeft : 0;
+        const keepY = window.scrollY;
         context.clear(tableHost); const now = new Date(); const needle = search.value.trim().toLowerCase(); const activeStages = new Set(["novo", "contato_iniciado", "qualificado", "aula_gratuita", "oferta_apresentada", "passagem_closer", "link_enviado", "pagamento_pendente"]);
         const filtered = leads.filter((lead) => {
           const next = lead.open_followups[0] || null;
@@ -286,6 +288,7 @@
           board.appendChild(column);
         });
         tableHost.appendChild(board);
+        board.scrollLeft = keepLeft; if (window.scrollY !== keepY) window.scrollTo(window.scrollX, keepY);
       }
 
       [search, stage, classFilter, source, temperature, followup, origin].forEach((control) => control.addEventListener("input", draw));
