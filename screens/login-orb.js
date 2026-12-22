@@ -56,8 +56,7 @@
     ctx.clearRect(0, 0, w, h);
 
     const bx = w * 0.56, by = h * 0.38;
-    const cx = bx + pointer.x * 40 + (pointer.px - bx) * 0.1 * pointer.on;
-    const cy = by + pointer.y * 30 + (pointer.py - by) * 0.1 * pointer.on;
+    const cx = bx, cy = by;
     const R = Math.min(w, h) * 0.32;
 
     dust.forEach((d) => {
@@ -87,17 +86,18 @@
     const electrons = [];
     rings.forEach((ring, i) => {
       const RR = R * ring.r;
-      ctx.save();
-      ctx.translate(cx, cy);
       ctx.lineWidth = 1;
-      ctx.strokeStyle = "rgba(220,224,230,0.22)";
-      ctx.beginPath();
+      let prev = null;
       for (let k = 0; k <= 120; k++) {
         const p = ringPoint(ring, (k / 120) * 6.2832, RR);
-        k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
+        const q = pull(p.x, p.y, cx, cy);
+        if (prev) {
+          ctx.strokeStyle = `rgba(225,229,235,${0.2 + prev.f * 0.6})`;
+          ctx.lineWidth = 1 + prev.f * 1.4;
+          ctx.beginPath(); ctx.moveTo(cx + prev.x, cy + prev.y); ctx.lineTo(cx + q.x, cy + q.y); ctx.stroke();
+        }
+        prev = q;
       }
-      ctx.stroke();
-      ctx.restore();
       for (let n = 0; n < ring.e; n++) {
         const base = time * ring.speed + n * Math.PI + i;
         electrons.push({ ring, RR, base });
