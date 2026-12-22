@@ -26,6 +26,12 @@
   const total = (rows) => rows.reduce((sum, row) => sum + cents(row.amount), 0) / 100;
   const distinct = (rows) => new Set(rows.map((row) => row.customer_name)).size;
 
+  // Ticket médio: tudo o que entrou em cursos dividido pelos cursos vendidos. Convidados e cortesias não contam.
+  function averageTicket(paid, receipts) {
+    const sold = paid.filter((item) => item.line === "curso").length;
+    return sold ? total(receipts.filter((item) => item.line === "curso" && !isOpen(item))) / sold : 0;
+  }
+
   function summarize(sales, receipts) {
     const courses = sales.filter((item) => item.line === "curso");
     const paid = sales.filter((item) => item.status === "pagante");
@@ -40,6 +46,7 @@
         pending: (byLine(line).find(isOpen) || {}).evidence || null,
       })),
       sales: paid.length,
+      ticket: averageTicket(paid, receipts),
       students: distinct(courses),
       certificates: sales.reduce((sum, item) => sum + Number(item.certificates || 0), 0),
       statuses: ["pagante", "convidado", "cortesia", "inadimplente"].map((status) => ({
@@ -275,7 +282,7 @@
       hero.append(heroMain, lines);
 
       const counters = context.make("div", "metric-grid closing-counters");
-      counters.append(kpi(context, "Vendas pagas", String(summary.sales)), kpi(context, "Alunos", String(summary.students)), kpi(context, "Certificados", String(summary.certificates)));
+      counters.append(kpi(context, "Ticket médio dos cursos", money(summary.ticket)), kpi(context, "Vendas pagas", String(summary.sales)), kpi(context, "Alunos", String(summary.students)), kpi(context, "Certificados", String(summary.certificates)));
       summary.statuses.forEach((item) => counters.appendChild(kpi(context, { pagante: "Pagantes", convidado: "Convidados", cortesia: "Cortesias", inadimplente: "Inadimplentes" }[item.status], String(item.count))));
 
       const charts = context.make("div", "goal-grid");
