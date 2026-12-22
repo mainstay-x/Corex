@@ -15,8 +15,10 @@
     comprovado: ["Comprovado", "success"],
     provavel: ["Provável", "warning"],
     informado: ["Informado", "neutral"],
+    a_receber: ["A receber", "warning"],
     a_confirmar: ["A confirmar", "danger"],
   };
+  const isOpen = (item) => item.evidence === "a_receber" || item.evidence === "a_confirmar";
   const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
   const moneyFormat = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
   const money = (value) => moneyFormat.format(Number(value || 0));
@@ -30,12 +32,12 @@
     const byLine = (line) => receipts.filter((item) => item.line === line);
     return {
       total: total(receipts),
-      received: total(receipts.filter((item) => item.evidence !== "a_confirmar")),
-      toConfirm: total(receipts.filter((item) => item.evidence === "a_confirmar")),
+      received: total(receipts.filter((item) => !isOpen(item))),
+      open: total(receipts.filter(isOpen)),
       lines: Object.keys(LINES).map((line) => ({
         line,
         amount: total(byLine(line)),
-        pending: byLine(line).some((item) => item.evidence === "a_confirmar"),
+        pending: (byLine(line).find(isOpen) || {}).evidence || null,
       })),
       sales: paid.length,
       students: distinct(courses),
@@ -47,15 +49,17 @@
     };
   }
 
-  function groupReceiptsByMonth(receipts) {
+  function groupReceiptsByMonth(receipts, year) {
     const months = MONTHS.map((label) => ({ label, amount: 0, count: 0 }));
+    const later = { label: "Outro ano", amount: 0, count: 0 };
     const undated = { label: "Sem data", amount: 0, count: 0 };
-    receipts.filter((item) => item.amount !== null && item.evidence !== "a_confirmar").forEach((item) => {
-      const target = item.received_on ? months[Number(item.received_on.slice(5, 7)) - 1] : undated;
+    receipts.filter((item) => item.amount !== null && !isOpen(item)).forEach((item) => {
+      const inYear = item.received_on && Number(item.received_on.slice(0, 4)) === year;
+      const target = !item.received_on ? undated : inYear ? months[Number(item.received_on.slice(5, 7)) - 1] : later;
       target.amount = (cents(target.amount) + cents(item.amount)) / 100;
       target.count += 1;
     });
-    return undated.count ? months.concat(undated) : months;
+    return months.concat([later, undated].filter((item) => item.count));
   }
 
   function groupSalesByProduct(sales) {
@@ -75,12 +79,12 @@
     return node;
   }
 
-  function monthChart(context, receipts) {
-    const rows = groupReceiptsByMonth(receipts);
+  function monthChart(context, receipts, year) {
+    const rows = groupReceiptsByMonth(receipts, year);
     const max = Math.max(1, ...rows.map((row) => row.amount));
     const chart = context.make("div", "closing-columns");
     rows.forEach((row) => {
-      const column = context.make("div", "closing-column" + (row.label === "Sem data" ? " is-undated" : ""));
+      const column = context.make("div", "closing-column" + (!MONTHS.includes(row.label) ? " is-undated" : ""));
       column.tabIndex = 0;
       const detail = row.label + ": " + money(row.amount) + " em " + row.count + (row.count === 1 ? " lançamento" : " lançamentos");
       column.setAttribute("aria-label", detail);
@@ -149,7 +153,7 @@
     const evidence = ui.select("closing-evidence", Object.entries(EVIDENCE).map(([value, info]) => ({ value, label: info[0] })), item.evidence);
     const note = ui.input("closing-note", "text", item.note, false);
     ui.field(context, section, "Valor (R$)", amount);
-    ui.field(context, section, "Data", date);
+    ui.field(context, section, "Data do recebimento ou vencimento", date);
     ui.field(context, section, "Situação", evidence);
     ui.field(context, section, "Observação", note);
     const actions = context.make("div", "form-actions");
@@ -183,7 +187,7 @@
     const ui = window.CorexSdr;
     const rows = receipts
       .slice()
-      .sort((a, b) => Number(b.evidence === "a_confirmar") - Number(a.evidence === "a_confirmar") || String(b.received_on || "").localeCompare(String(a.received_on || "")))
+      .sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) || String(b.received_on || "").localeCompare(String(a.received_on || "")))
       .map((item) => {
         const edit = context.make("button", "table-action", "Editar");
         edit.type = "button";
@@ -262,10 +266,10 @@
       const hero = context.make("section", "surface-card closing-hero");
       const heroMain = context.make("div", "closing-total");
       heroMain.append(context.make("p", "eyebrow", "Receita total"), context.make("strong", "", money(summary.total)));
-      if (summary.toConfirm) heroMain.appendChild(context.make("p", "", "Recebido " + money(summary.received) + " · A confirmar " + money(summary.toConfirm)));
+      if (summary.open) heroMain.appendChild(context.make("p", "", "Recebido " + money(summary.received) + " · A receber " + money(summary.open)));
       const lines = context.make("div", "metric-grid");
       summary.lines.forEach((item) => {
-        const pending = item.pending ? badge(context, EVIDENCE.a_confirmar) : null;
+        const pending = item.pending ? badge(context, EVIDENCE[item.pending]) : null;
         lines.appendChild(kpi(context, LINES[item.line], item.pending && !item.amount ? "R$ –" : money(item.amount), pending));
       });
       hero.append(heroMain, lines);
@@ -276,7 +280,7 @@
 
       const charts = context.make("div", "goal-grid");
       const monthCard = context.make("section", "surface-card");
-      monthCard.append(context.make("h3", "", "Recebimentos por mês (R$)"), monthChart(context, receipts));
+      monthCard.append(context.make("h3", "", "Recebimentos por mês (R$)"), monthChart(context, receipts, selected));
       const productCard = context.make("section", "surface-card");
       productCard.append(context.make("h3", "", "Vendas por produto"), productChart(context, sales));
       charts.append(monthCard, productCard);
