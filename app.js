@@ -337,10 +337,12 @@
 
   // Seções do menu. Cada conta vê só as seções em que tem alguma tela liberada.
   const NAV_GROUPS = [
+    { label: "Geral", ids: ["home"] },
     { label: "Vendas", ids: ["briefing", "leads", "am_leads", "opportunities", "followups", "goals"] },
     { label: "WhatsApp", ids: ["inbox", "messages"] },
     { label: "Cursos e financeiro", ids: ["agenda", "payments", "closing"] },
-    { label: "Geral", ids: ["home", "boards", "users"] },
+    { label: "Tools", ids: ["boards"] },
+    { label: "Administração", ids: ["users"] },
   ];
   const NAV_ICONS = {
     home: "M4 11 12 4l8 7M6 9.5V20h12V9.5",
