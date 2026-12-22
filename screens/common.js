@@ -177,6 +177,11 @@
     return (catalog.classes.find((item) => item.id === id) || {}).name || "Não definida";
   }
 
+  // Nas listas, a turma aparece com o curso: "2027.1.1 · Nome do curso".
+  function classLabel(catalog, klass) {
+    return klass.name + " · " + courseName(catalog, klass.course_id);
+  }
+
   function blockEnterSubmit(form) {
     // Enter num campo não salva o formulário: só o botão Salvar salva.
     form.addEventListener("keydown", (event) => {
@@ -292,6 +297,7 @@
     field,
     courseName,
     className,
+    classLabel,
     blockEnterSubmit,
     followupEditor,
   });

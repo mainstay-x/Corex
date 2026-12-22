@@ -1822,3 +1822,31 @@ html[data-env="am"] .profile-avatar { border-color: var(--line); background: lin
   .sidebar-is-collapsed .nav-group { height: 1px; margin: 9px 8px; padding: 0; overflow: hidden; background: rgba(143, 164, 189, 0.25); color: transparent; }
   .sidebar-is-collapsed .nav-group:first-child { display: none; }
 }
+
+.briefing-hero { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 2fr); align-items: center; gap: 24px; margin-bottom: 18px; }
+.briefing-hero h2 { margin: 4px 0 6px; color: var(--navy-950); font: 700 24px/1.2 "Manrope", sans-serif; letter-spacing: -0.02em; }
+.briefing-hero .metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.briefing-main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); align-items: start; gap: 18px; }
+.plan-list { display: grid; margin: 12px 0 0; padding: 0; list-style: none; }
+.plan-step { margin: 0; font-weight: 400; display: grid; grid-template-columns: 24px 92px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 13px 12px; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
+.plan-list li:last-child .plan-step { border-bottom: 0; }
+.plan-step input { width: 20px; height: 20px; margin: 0; accent-color: var(--blue-600); cursor: pointer; }
+.plan-date { color: #34445a; font-size: 13px; font-weight: 700; }
+.plan-text b { display: block; color: var(--navy-900); font-size: 14px; }
+.plan-text span { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.plan-step.is-next { border-radius: 10px; background: #eef5fe; }
+.plan-step.is-done .plan-text b { color: var(--muted); font-weight: 500; text-decoration: line-through; }
+.briefing-task { display: grid; grid-template-columns: 54px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; padding: 13px 4px; border: 0; border-bottom: 1px solid var(--line-soft); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.briefing-task:last-child { border-bottom: 0; }
+.briefing-task:hover { background: #f5f9fe; }
+.briefing-task strong { color: var(--navy-950); font: 700 24px/1 "Manrope", sans-serif; text-align: right; }
+.briefing-task b { display: block; font-size: 14px; }
+.briefing-task span { color: var(--muted); font-size: 12px; }
+@media (max-width: 1100px) {
+  .briefing-hero, .briefing-main { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .plan-step { grid-template-columns: 24px minmax(0, 1fr); gap: 4px 12px; }
+  .plan-step input { grid-row: 1 / span 3; }
+  .plan-step .plan-text, .plan-step .badge { grid-column: 2; justify-self: start; }
+}
