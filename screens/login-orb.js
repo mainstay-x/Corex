@@ -67,14 +67,6 @@
       ctx.beginPath(); ctx.arc(px, py, d.s, 0, 6.283); ctx.fill();
     });
 
-    if (pointer.on > 0.01) {
-      const g = ctx.createRadialGradient(pointer.px, pointer.py, 0, pointer.px, pointer.py, 130);
-      g.addColorStop(0, `rgba(240,242,246,${0.16 * pointer.on})`);
-      g.addColorStop(1, "rgba(240,242,246,0)");
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(pointer.px, pointer.py, 130, 0, 6.283); ctx.fill();
-    }
-
     const pulse = 1 + 0.06 * Math.sin(time * 1.6) + energy * 0.25;
     const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.25);
     halo.addColorStop(0, "rgba(235,238,242,0.20)");
