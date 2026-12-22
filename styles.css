@@ -1769,6 +1769,7 @@ html[data-env="am"] .profile-avatar { border-color: var(--line); background: lin
 /* Fechamento do ano */
 .closing-hero { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 3fr); align-items: center; gap: 22px; }
 .closing-total strong { color: var(--navy-950); font: 700 34px/1.1 "Manrope", sans-serif; letter-spacing: -0.03em; }
+.closing-total strong + p { margin-top: 10px; font-size: 12px; }
 .closing-hero .metric b { font-size: 18px; }
 .closing-hero .metric .badge { display: inline-flex; min-height: 22px; margin-top: 8px; color: var(--danger); font-size: 9px; line-height: 1; }
 .closing-counters { grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 18px; }

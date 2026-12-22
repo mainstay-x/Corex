@@ -30,10 +30,12 @@
     const byLine = (line) => receipts.filter((item) => item.line === line);
     return {
       total: total(receipts),
+      received: total(receipts.filter((item) => item.evidence !== "a_confirmar")),
+      toConfirm: total(receipts.filter((item) => item.evidence === "a_confirmar")),
       lines: Object.keys(LINES).map((line) => ({
         line,
         amount: total(byLine(line)),
-        pending: byLine(line).some((item) => item.amount === null),
+        pending: byLine(line).some((item) => item.evidence === "a_confirmar"),
       })),
       sales: paid.length,
       students: distinct(courses),
@@ -48,7 +50,7 @@
   function groupReceiptsByMonth(receipts) {
     const months = MONTHS.map((label) => ({ label, amount: 0, count: 0 }));
     const undated = { label: "Sem data", amount: 0, count: 0 };
-    receipts.filter((item) => item.amount !== null).forEach((item) => {
+    receipts.filter((item) => item.amount !== null && item.evidence !== "a_confirmar").forEach((item) => {
       const target = item.received_on ? months[Number(item.received_on.slice(5, 7)) - 1] : undated;
       target.amount = (cents(target.amount) + cents(item.amount)) / 100;
       target.count += 1;
@@ -181,7 +183,7 @@
     const ui = window.CorexSdr;
     const rows = receipts
       .slice()
-      .sort((a, b) => Number(b.amount === null) - Number(a.amount === null) || String(b.received_on || "").localeCompare(String(a.received_on || "")))
+      .sort((a, b) => Number(b.evidence === "a_confirmar") - Number(a.evidence === "a_confirmar") || String(b.received_on || "").localeCompare(String(a.received_on || "")))
       .map((item) => {
         const edit = context.make("button", "table-action", "Editar");
         edit.type = "button";
@@ -260,6 +262,7 @@
       const hero = context.make("section", "surface-card closing-hero");
       const heroMain = context.make("div", "closing-total");
       heroMain.append(context.make("p", "eyebrow", "Receita total"), context.make("strong", "", money(summary.total)));
+      if (summary.toConfirm) heroMain.appendChild(context.make("p", "", "Recebido " + money(summary.received) + " · A confirmar " + money(summary.toConfirm)));
       const lines = context.make("div", "metric-grid");
       summary.lines.forEach((item) => {
         const pending = item.pending ? badge(context, EVIDENCE.a_confirmar) : null;
