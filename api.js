@@ -284,6 +284,23 @@
     return throwIfError(await client.from("corex_interests").update(changes).eq("id", id).select("*").single(), "Não foi possível atualizar o interesse.");
   }
 
+  // Fechamento do ano: a RLS só devolve linhas para administradores.
+  async function getYearClosing() {
+    const [saleResult, receiptResult] = await Promise.all([
+      client.from("corex_year_sales").select("id, fiscal_year, line, product, customer_name, lead_id, status, certificates"),
+      client.from("corex_year_receipts").select("id, fiscal_year, line, customer_name, lead_id, received_on, amount, source, evidence, note"),
+    ]);
+    return {
+      sales: throwIfError(saleResult, "Não foi possível carregar as vendas do ano.") || [],
+      receipts: throwIfError(receiptResult, "Não foi possível carregar os recebimentos do ano.") || [],
+    };
+  }
+
+  async function updateYearReceipt(id, changes) {
+    const payload = { ...changes, updated_at: new Date().toISOString() };
+    return throwIfError(await client.from("corex_year_receipts").update(payload).eq("id", id).select("id").single(), "Não foi possível salvar o lançamento.");
+  }
+
   async function getClassAgenda() {
     const [classResult, courseResult] = await Promise.all([
       client.from("corex_classes").select("*").order("start_date", { ascending: true, nullsFirst: false }),
@@ -650,6 +667,8 @@
     addCompletedCourse,
     addInterest,
     updateInterest,
+    getYearClosing,
+    updateYearReceipt,
     getClassAgenda,
     getClassRoster,
     setLeadOutcome,

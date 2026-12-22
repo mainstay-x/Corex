@@ -328,6 +328,7 @@
     if (billingAccess) items.push({ id: "payments", label: "Pagamentos", icon: "▣" });
     if (sdrAccess || closerAccess || billingAccess) items.push({ id: "messages", label: "Mensagens", icon: "◌" });
     if (sdrAccess) items.push({ id: "goals", label: "Metas", icon: "◇" });
+    if (profile && (profile.role === "founder" || profile.is_admin)) items.push({ id: "closing", label: "Fechamento", icon: "◈" });
     if (!items.length) items.push({ id: "home", label: "Início", icon: "⌂" });
     if (profile) items.push({ id: "boards", label: "Quadros", icon: "▤" });
     if (canManageUsers(state.profile)) items.push({ id: "users", label: "Usuários", icon: "◎" });
@@ -497,6 +498,7 @@
     else if (state.route === "followups") { setHeader("Retornos", state.profile.role === "closer" ? "Operação Closer" : "Operação comercial"); window.CorexScreens.followups.render(screenContext()); }
     else if (state.route === "agenda") { setHeader("Agenda de cursos", "Academy"); window.CorexScreens.agenda.render(screenContext(), state.routeParam); }
     else if (state.route === "payments") { setHeader("Pagamentos", "Controle manual"); window.CorexScreens.payments.render(screenContext()); }
+    else if (state.route === "closing") { setHeader("Fechamento do ano", "Financeiro"); window.CorexScreens.closing.render(screenContext(), state.routeParam); }
     else if (state.route === "goals") { setHeader("Metas", "Operação SDR"); window.CorexScreens.goals.render(screenContext()); }
     else if (state.route === "inbox") { setHeader("Inbox", "WhatsApp"); window.CorexScreens.inbox.render(screenContext(), state.routeParam); }
     else if (state.route === "boards") { setHeader("Quadros", "Whiteboard"); window.CorexScreens.whiteboard.render(screenContext(), state.routeParam); }
