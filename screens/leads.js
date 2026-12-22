@@ -28,7 +28,7 @@
     const interestSection = context.make("section", "form-section");
     interestSection.append(context.make("h3", "", "Origem e interesse"));
     const course = ui.select("lead-course", catalog.courses.map((item) => ({ value: item.id, label: item.title })), "", true);
-    const classSelect = ui.select("lead-class", catalog.classes.map((item) => ({ value: item.id, label: item.name })), "", true);
+    const classSelect = ui.select("lead-class", catalog.classes.map((item) => ({ value: item.id, label: ui.classLabel(catalog, item) })), "", true);
     const referral = ui.select("lead-referral", leads.map((item) => ({ value: item.id, label: item.name })), "", true);
     const sourceEvent = ui.input("lead-source-event", "datetime-local", "", false);
     ui.field(context, interestSection, "Curso de interesse", course);
@@ -124,7 +124,7 @@
       const filters = context.make("div", "filter-bar surface-card");
       const search = ui.input("lead-search", "search", "", false); search.placeholder = "Buscar nome, telefone ou e-mail";
       const stage = ui.select("filter-stage", Object.entries(ui.stageLabels).map(([value, label]) => ({ value, label })), "", true);
-      const classFilter = ui.select("filter-class", catalog.classes.map((item) => ({ value: item.id, label: item.name })), "", true);
+      const classFilter = ui.select("filter-class", catalog.classes.map((item) => ({ value: item.id, label: ui.classLabel(catalog, item) })), "", true);
       const source = ui.select("filter-source", Object.entries(ui.sourceLabels).map(([value, label]) => ({ value, label })), "", true);
       const temperature = ui.select("filter-temperature", ["frio", "morno", "quente"].map((value) => ({ value, label: value })), "", true);
       const followup = ui.select("filter-followup", [{ value: "vencido", label: "Vencido" }, { value: "hoje", label: "Hoje" }, { value: "sem", label: "Sem retorno" }], "", true);

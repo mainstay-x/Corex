@@ -301,6 +301,17 @@
     return throwIfError(await client.from("corex_year_receipts").update(payload).eq("id", id).select("id").single(), "Não foi possível salvar o lançamento.");
   }
 
+  async function listClassActions(classId) {
+    return throwIfError(await client.from("corex_class_actions").select("id, start_on, end_on, title, detail, done_at").eq("class_id", classId).order("start_on"), "Não foi possível carregar o plano de ação.") || [];
+  }
+
+  async function setClassActionDone(id, done) {
+    const session = await client.auth.getUser();
+    const userId = session.data && session.data.user ? session.data.user.id : null;
+    const changes = done ? { done_at: new Date().toISOString(), done_by: userId } : { done_at: null, done_by: null };
+    return throwIfError(await client.from("corex_class_actions").update(changes).eq("id", id).select("id, done_at").single(), "Não foi possível salvar o passo.");
+  }
+
   async function getClassAgenda() {
     const [classResult, courseResult] = await Promise.all([
       client.from("corex_classes").select("*").order("start_date", { ascending: true, nullsFirst: false }),
@@ -669,6 +680,8 @@
     updateInterest,
     getYearClosing,
     updateYearReceipt,
+    listClassActions,
+    setClassActionDone,
     getClassAgenda,
     getClassRoster,
     setLeadOutcome,
