@@ -88,29 +88,28 @@
     return card;
   }
 
-  function leadsCard(context, leads) {
+  // Leads mais quentes para a próxima turma: interesse no curso dela ou temperatura "quente" no CRM.
+  function hotLeadsCard(context, leads, klass, courseName) {
     const ui = window.CorexSdr;
-    const now = new Date();
-    const briefingDay = ui.operationalDay(now);
-    const activeStages = new Set(["novo", "contato_iniciado", "qualificado", "aula_gratuita", "oferta_apresentada", "passagem_closer", "link_enviado", "pagamento_pendente"]);
-    const next = (lead) => lead.open_followups.slice().sort((a, b) => new Date(a.due_at) - new Date(b.due_at))[0];
-    const count = (test) => leads.filter(test).length;
-    const tasks = [
-      ["Primeira resposta", "Leads que chegaram e ainda não foram respondidos", "fonte:inbound,retorno:vencido", count((lead) => lead.source === "inbound" && !lead.has_outbound_interaction && lead.open_followups.some((item) => item.type === "inbound_novo" && new Date(item.due_at) < now))],
-      ["Retornos de hoje", "Contatos combinados para hoje", "retorno:hoje", count((lead) => { const item = next(lead); return item && ui.isSameSaoPauloDay(item.due_at, briefingDay); })],
-      ["Retornos vencidos", "Contatos que passaram da data", "retorno:vencido", count((lead) => { const item = next(lead); return item && new Date(item.due_at) < now; })],
-      ["Sem próxima ação", "Leads em aberto sem retorno marcado", "retorno:sem", count((lead) => activeStages.has(lead.stage) && !lead.open_followups.length)],
-    ];
+    const heat = { quente: 3, morno: 1, frio: -1 };
+    const rows = leads
+      .filter((lead) => !lead.paid_at)
+      .map((lead) => {
+        const interested = lead.interests.some((item) => item.course_id === klass.course_id || item.class_id === klass.id);
+        const hot = lead.temperature === "quente";
+        return { lead, interested, hot, score: (interested ? 4 : 0) + (heat[lead.temperature] || 0) };
+      })
+      .filter((row) => row.interested || row.hot)
+      .sort((a, b) => b.score - a.score || a.lead.name.localeCompare(b.lead.name));
     const card = context.make("section", "surface-card briefing-block");
-    card.appendChild(context.make("h3", "", "Leads"));
-    tasks.forEach(([title, detail, filter, total]) => {
-      const button = context.make("button", "briefing-task");
-      button.type = "button";
-      const text = context.make("div", "");
-      text.append(context.make("b", "", title), context.make("span", "", detail));
-      button.append(context.make("strong", "", String(total)), text);
-      button.addEventListener("click", () => context.navigate("leads", filter));
-      card.appendChild(button);
+    card.append(context.make("h3", "", "Leads quentes"), context.make("p", "", rows.length ? rows.length + " com interesse em " + courseName + " ou marcados como quentes" : "Nenhum lead com interesse em " + courseName + " ou marcado como quente."));
+    rows.forEach((row) => {
+      const line = context.make("button", "briefing-row");
+      line.type = "button";
+      const tags = [row.interested ? "Quer " + courseName : "", row.lead.temperature || "", ui.stageLabels[row.lead.stage] || row.lead.stage].filter(Boolean).join(" · ");
+      line.append(context.make("b", "", row.lead.name), context.make("span", "", tags));
+      line.addEventListener("click", () => context.navigate("leads", ""));
+      card.appendChild(line);
     });
     return card;
   }
@@ -134,7 +133,7 @@
         main.appendChild(context.make("div", "empty-state", "Nenhuma turma aberta."));
       }
       const side = context.make("div", "");
-      side.appendChild(leadsCard(context, leads));
+      if (current) side.appendChild(hotLeadsCard(context, leads, current.klass, current.course));
       if (rows.length > 1) {
         const others = context.make("section", "surface-card briefing-block");
         others.style.marginTop = "18px";
