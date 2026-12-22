@@ -1774,7 +1774,8 @@ html[data-env="am"] .profile-avatar { border-color: var(--line); background: lin
 .closing-hero .metric .badge.warning { color: var(--warning); }
 .closing-hero .metric .badge.danger { color: var(--danger); }
 .closing-hero .metric .badge { display: inline-flex; min-height: 22px; margin-top: 8px; font-size: 9px; line-height: 1; }
-.closing-counters { grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 18px; }
+.closing-counters { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 18px; }
+.closing-counters .metric span { min-height: 0; }
 .closing-counters .metric { background: #fff; }
 .closing-columns { display: flex; align-items: flex-end; gap: 6px; min-height: 212px; margin-top: 18px; }
 .closing-column { position: relative; display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 0; min-height: 212px; border-radius: 8px; }
@@ -1799,7 +1800,6 @@ html[data-env="am"] .profile-avatar { border-color: var(--line); background: lin
 @media (max-width: 1080px) {
   .closing-hero { grid-template-columns: 1fr; }
   .closing-hero .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .closing-counters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 @media (max-width: 780px) {
