@@ -148,9 +148,10 @@
       const resultCount = context.make("p", "course-filter-count", "");
       const tableHost = context.make("div");
 
+      let keepLeft = 0; let keepY = 0;
       function draw() {
-        const oldBoard = tableHost.querySelector(".kanban-board"); const keepLeft = oldBoard ? oldBoard.scrollLeft : 0;
-        const keepY = window.scrollY;
+        const oldBoard = tableHost.querySelector(".kanban-board"); keepLeft = oldBoard ? oldBoard.scrollLeft : 0;
+        keepY = window.scrollY;
         context.clear(tableHost); const now = new Date(); const needle = search.value.trim().toLowerCase(); const activeStages = new Set(["novo", "contato_iniciado", "qualificado", "aula_gratuita", "oferta_apresentada", "passagem_closer", "link_enviado", "pagamento_pendente"]);
         const filtered = leads.filter((lead) => {
           const next = lead.open_followups[0] || null;
