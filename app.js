@@ -89,7 +89,7 @@
     if (meta) meta.setAttribute("content", info ? info.theme : "#f4f7fb");
     elements.productEnv.textContent = info ? info.label : "Comercial";
     elements.switchEnvLabel.textContent = info ? info.label + " · trocar" : "Ambiente";
-    elements.sidebarLogo.src = "assets/" + (env === "am" ? "corex-logo-escuro.png" : "corex-logo-claro.png") + "?v=20261207-selecao";
+    elements.sidebarLogo.src = "assets/" + (env === "am" ? "corex-logo-escuro.png" : "corex-logo-claro.png") + "?v=20261223-logo";
   }
 
   function clear(node) {

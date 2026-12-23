@@ -3,7 +3,7 @@
   const nav = document.getElementById("primary-nav");
   if (!appView || !nav) return;
 
-  const SYMBOL = "assets/corex-simbolo-branco.png?v=20261223-nucleo";
+  const SYMBOL = "assets/corex-simbolo-branco.png?v=20261223-logo";
   const STORAGE_KEY = "corex-nucleo-pos";
   const SIZE = 58;
   const MARGIN = 8;
