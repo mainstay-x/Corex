@@ -1556,7 +1556,8 @@ textarea:focus {
 .mm-hint { padding: 0 10px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .mm-color-dot { display: block; width: 16px; height: 16px; border-radius: 50%; }
 .mm-bold-button { font-weight: 800; }
-.mm-marker-button { min-width: 32px; padding: 0 4px; }
+.mm-marker-button { min-width: 32px; padding: 0 4px; color: #3a4658; }
+.wb-icon-button.mm-marker-button.active { background: #dfe3e9; color: #3a4658; }
 .mm-marker-button .mm-marker-svg { width: 24px; height: 24px; display: block; }
 .mm-popover { bottom: 80px; left: 50%; flex-direction: column; align-items: stretch; gap: 6px; padding: 10px; transform: translateX(-50%); }
 .mm-swatches { display: flex; flex-wrap: wrap; max-width: 240px; }

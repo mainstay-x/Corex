@@ -60,15 +60,16 @@
     "flag-alert": { body: '<path d="M12 2.8l10 17.4H2z" fill="#e03131" stroke="#e03131" stroke-width="2" stroke-linejoin="round"/><rect x="10.8" y="9" width="2.4" height="6" rx="1.1" fill="#fff"/><circle cx="12" cy="17.6" r="1.35" fill="#fff"/>' },
     "flag-question": { fill: "#6b7a90", text: "?" },
   };
-  function markerIcon(group, value) {
+  function markerIcon(group, value, mono) {
     const shape = MARKER_SHAPES[group + "-" + value];
     const svg = document.createElementNS(SVG_NS, "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("class", "mm-marker-svg");
     svg.setAttribute("aria-hidden", "true");
     if (!shape) return svg;
-    if (shape.body) svg.innerHTML = shape.body;
-    else svg.innerHTML = '<circle cx="12" cy="12" r="10" fill="' + shape.fill + '"/><text x="12" y="17.2" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="15" fill="#fff">' + shape.text + "</text>";
+    const ink = (html) => (mono ? html.replace(/#(?!fff")[0-9a-fA-F]{6}/g, "currentColor") : html);
+    if (shape.body) svg.innerHTML = ink(shape.body);
+    else svg.innerHTML = ink('<circle cx="12" cy="12" r="10" fill="' + shape.fill + '"/><text x="12" y="17.2" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="15" fill="#fff">' + shape.text + "</text>");
     return svg;
   }
 
@@ -1142,7 +1143,7 @@
         MARKERS[group].forEach((def) => {
           const active = def.value === current;
           const button = this.iconButton("", MARKER_TITLES[group] + ": " + def.label + (active ? " (clique para remover)" : ""), () => this.setMarker(id, group, active ? null : def.value));
-          button.appendChild(markerIcon(group, def.value));
+          button.appendChild(markerIcon(group, def.value, true));
           button.classList.add("mm-marker-button");
           button.classList.toggle("active", active);
           add(button);
