@@ -2149,3 +2149,5 @@ html[data-env="am"] .metric::before { background: linear-gradient(var(--blue-500
 .class-code em.is-warning { background: #fff3e4; color: var(--warning); }
 .class-actions { display: grid; gap: 6px; justify-items: stretch; }
 @media (max-width: 720px) { .class-row:has(.class-actions) { grid-template-columns: 56px minmax(0, 1fr); } .class-actions { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; } }
+#environment-label,
+#whatsapp-cost { display: none !important; }

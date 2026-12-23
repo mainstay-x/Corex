@@ -89,7 +89,7 @@
     if (meta) meta.setAttribute("content", info ? info.theme : "#f4f7fb");
     elements.productEnv.textContent = info ? info.label : "Comercial";
     elements.switchEnvLabel.textContent = info ? info.label + " · trocar" : "Ambiente";
-    elements.sidebarLogo.src = "assets/" + (env === "am" ? "corex-logo-escuro.svg" : "corex-logo-claro.svg") + "?v=20261223-turmaao5";
+    elements.sidebarLogo.src = "assets/" + (env === "am" ? "corex-logo-escuro.svg" : "corex-logo-claro.svg") + "?v=20261223-status";
   }
 
   function clear(node) {
@@ -114,6 +114,7 @@
   }
 
   function roleLabel(profile) {
+    if (profile.role === "founder" && /^j[uú]lio\b/i.test(String(profile.display_name || ""))) return "Founder & COO";
     if (profile.job_title) return profile.job_title;
     if (profile.role === "founder") return "Founder";
     if (profile.role === "closer") return profile.is_admin ? "Closer · Administrador" : "Closer";
