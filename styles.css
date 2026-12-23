@@ -1528,15 +1528,8 @@ textarea:focus {
 .mm-node.is-editing .mm-text { min-width: 40px; cursor: text; user-select: text; -webkit-user-select: text; }
 .mm-node.is-editing .mm-text::before { content: none; }
 .mm-markers { display: inline-flex; gap: 3px; }
-.mm-marker { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px; box-sizing: border-box; border-radius: 9px; background: #fff; color: var(--ink); font-size: 11px; font-weight: 700; line-height: 1; box-shadow: inset 0 0 0 1px rgba(13, 27, 46, 0.18); }
-.mm-priority-1 { background: #e03131; color: #fff; box-shadow: none; }
-.mm-priority-2 { background: #f08c00; color: #fff; box-shadow: none; }
-.mm-priority-3 { background: #0878e8; color: #fff; box-shadow: none; }
-.mm-status-done { background: #1f9d55; color: #fff; box-shadow: none; }
-.mm-status-blocked { font-size: 10px; }
-.mm-flag-star { color: #f08c00; }
-.mm-flag-alert { color: #e03131; }
-.mm-flag-question { color: #6b7a90; }
+.mm-marker { display: inline-grid; place-items: center; width: 22px; height: 22px; line-height: 0; filter: drop-shadow(0 0 1px rgba(13, 27, 46, 0.45)); }
+.mm-marker .mm-marker-svg { width: 22px; height: 22px; display: block; }
 .mm-note-icon { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: rgba(255, 255, 255, 0.25); color: inherit; font: 700 12px "DM Sans", sans-serif; cursor: pointer; opacity: 0.8; }
 .mm-note-icon:hover { opacity: 1; }
 .mm-toggle, .mm-add { position: absolute; top: 50%; display: grid; place-items: center; width: 20px; height: 20px; margin-top: -10px; padding: 0; box-sizing: border-box; border-radius: 50%; font: 700 11px/1 "DM Sans", sans-serif; cursor: pointer; }
@@ -1563,7 +1556,8 @@ textarea:focus {
 .mm-hint { padding: 0 10px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .mm-color-dot { display: block; width: 16px; height: 16px; border-radius: 50%; }
 .mm-bold-button { font-weight: 800; }
-.mm-marker-button { min-width: 32px; font-size: 14px; font-weight: 700; }
+.mm-marker-button { min-width: 32px; padding: 0 4px; }
+.mm-marker-button .mm-marker-svg { width: 24px; height: 24px; display: block; }
 .mm-popover { bottom: 80px; left: 50%; flex-direction: column; align-items: stretch; gap: 6px; padding: 10px; transform: translateX(-50%); }
 .mm-swatches { display: flex; flex-wrap: wrap; max-width: 240px; }
 .mm-zoom-label { display: inline-grid; place-items: center; cursor: default; }

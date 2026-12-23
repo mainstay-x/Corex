@@ -47,6 +47,31 @@
       { value: "question", label: "Dúvida", glyph: "?" },
     ],
   };
+  // Símbolos desenhados em SVG: ficam nítidos em qualquer tamanho e não dependem da fonte do tópico.
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const MARKER_SHAPES = {
+    "priority-1": { fill: "#e03131", text: "1" },
+    "priority-2": { fill: "#f08c00", text: "2" },
+    "priority-3": { fill: "#0878e8", text: "3" },
+    "status-todo": { body: '<rect x="4.5" y="4.5" width="15" height="15" rx="3" fill="#fff" stroke="#51607a" stroke-width="2"/>' },
+    "status-done": { body: '<circle cx="12" cy="12" r="10" fill="#1f9d55"/><path d="M6.8 12.4l3.6 3.7 6.9-7.6" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>' },
+    "status-blocked": { body: '<circle cx="12" cy="12" r="10" fill="#e03131"/><rect x="6" y="10.4" width="12" height="3.2" rx="1.2" fill="#fff"/>' },
+    "flag-star": { body: '<path d="M12 2.6l2.95 6.1 6.7.9-4.9 4.7 1.2 6.6L12 17.7l-5.95 3.2 1.2-6.6-4.9-4.7 6.7-.9z" fill="#f5a300" stroke="#c77f00" stroke-width="1" stroke-linejoin="round"/>' },
+    "flag-alert": { body: '<path d="M12 2.8l10 17.4H2z" fill="#e03131" stroke="#e03131" stroke-width="2" stroke-linejoin="round"/><rect x="10.8" y="9" width="2.4" height="6" rx="1.1" fill="#fff"/><circle cx="12" cy="17.6" r="1.35" fill="#fff"/>' },
+    "flag-question": { fill: "#6b7a90", text: "?" },
+  };
+  function markerIcon(group, value) {
+    const shape = MARKER_SHAPES[group + "-" + value];
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "mm-marker-svg");
+    svg.setAttribute("aria-hidden", "true");
+    if (!shape) return svg;
+    if (shape.body) svg.innerHTML = shape.body;
+    else svg.innerHTML = '<circle cx="12" cy="12" r="10" fill="' + shape.fill + '"/><text x="12" y="17.2" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="15" fill="#fff">' + shape.text + "</text>";
+    return svg;
+  }
+
   // Fontes do mapa e dos Quadros (classes cx-font-* em styles.css).
   const FONTS = [
     { id: "padrao", label: "Padrão" },
@@ -760,7 +785,8 @@
       if (value === undefined || value === null) return;
       const def = MARKERS[group].find((item) => item.value === value);
       if (!def) return;
-      const chip = this.make("span", "mm-marker mm-" + group + "-" + value, def.glyph);
+      const chip = this.make("span", "mm-marker");
+      chip.appendChild(markerIcon(group, value));
       chip.title = def.label;
       parts.markers.appendChild(chip);
     });
@@ -1110,12 +1136,17 @@
       bold.classList.add("mm-bold-button");
       bold.classList.toggle("active", node.bold);
       add(bold);
-      ["priority", "status", "flag"].forEach((group) => {
-        const current = MARKERS[group].find((item) => item.value === (node.markers || {})[group]);
-        const button = this.iconButton(current ? current.glyph : MARKERS[group][0].glyph, MARKER_TITLES[group] + ": " + (current ? current.label : "nenhum") + " (clique para trocar)", () => this.cycleMarker(id, group));
-        button.classList.toggle("active", Boolean(current));
-        button.classList.add("mm-marker-button");
-        add(button);
+      ["priority", "status", "flag"].forEach((group, index) => {
+        if (index) sep();
+        const current = (node.markers || {})[group];
+        MARKERS[group].forEach((def) => {
+          const active = def.value === current;
+          const button = this.iconButton("", MARKER_TITLES[group] + ": " + def.label + (active ? " (clique para remover)" : ""), () => this.setMarker(id, group, active ? null : def.value));
+          button.appendChild(markerIcon(group, def.value));
+          button.classList.add("mm-marker-button");
+          button.classList.toggle("active", active);
+          add(button);
+        });
       });
       if (this.depth(id) === 1) add(this.iconButton("⇄", this.sideOf(id) === "left" ? "Mover ramo para a direita" : "Mover ramo para a esquerda", () => this.setSide(id, this.sideOf(id) === "left" ? "right" : "left")));
       sep();
@@ -1240,6 +1271,17 @@
       const markers = Object.assign({}, node.markers || {});
       if (next === null) delete markers[group];
       else markers[group] = next;
+      node.markers = markers;
+    });
+  };
+
+  MindMap.prototype.setMarker = function (id, group, value) {
+    const node = this.nodes.get(id);
+    if (!node) return;
+    this.change(() => {
+      const markers = Object.assign({}, node.markers || {});
+      if (value === null) delete markers[group];
+      else markers[group] = value;
       node.markers = markers;
     });
   };
