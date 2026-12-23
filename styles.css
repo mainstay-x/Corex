@@ -2186,3 +2186,5 @@ html[data-env="am"] .metric::before { background: linear-gradient(var(--blue-500
 .mm-theme-option { align-items: center; min-width: 220px; }
 .mm-theme-chips { display: inline-flex; gap: 3px; }
 .mm-theme-chip { display: block; width: 16px; height: 16px; border-radius: 50%; }
+.mm-theme-chip-plain, .mm-color-dot-plain { border: 1.5px solid #8a96a8; background: #fff; box-sizing: border-box; }
+.mm-node.mm-plain, .mm-node.mm-l1.mm-plain, .mm-node.mm-root.mm-plain { border-color: #b8c2d1; background: #fff; color: var(--ink); box-shadow: none; }

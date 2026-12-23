@@ -18,7 +18,11 @@
   const V_GAP_ROOT = 22;
   const ROOT_COLOR = "#0d1b2e";
   // Temas prontos: cor do tema central e cores dos ramos principais, em ordem.
+  // Tema "Normal": cor reservada que o banco guarda como qualquer cor e a tela desenha sem formatação.
+  const PLAIN = "#fffffe";
+  const PLAIN_SHOWN = "#8a96a8";
   const THEMES = [
+    { name: "Normal", plain: true, root: PLAIN, branches: [PLAIN] },
     { name: "Oceano", root: "#0b3b66", branches: ["#0878e8", "#0e9aa7", "#4aa3df", "#1f6f9c", "#2bb3a3", "#5b8def"] },
     { name: "Floresta", root: "#1d4d36", branches: ["#2f8f4e", "#7a9a2e", "#a0713a", "#5c8a5a", "#c19a3b", "#6b4f3a"] },
     { name: "Pôr do sol", root: "#7a1f3d", branches: ["#f08c00", "#ee6a55", "#c2365a", "#f4b13c", "#d9534f", "#a8325e"] },
@@ -274,6 +278,11 @@
     const walk = (current) => this.children(current).forEach((child) => { out.push(child); walk(child); });
     walk(id);
     return out;
+  };
+
+  MindMap.prototype.shownColor = function (id) {
+    const color = this.colorOf(id);
+    return color === PLAIN ? PLAIN_SHOWN : color;
   };
 
   MindMap.prototype.colorOf = function (id) {
@@ -737,8 +746,10 @@
     el.classList.toggle("is-editing", Boolean(this.editing && this.editing.id === id));
     el.classList.toggle("has-toggle", Boolean(kids.length && depth > 0));
     el.dataset.side = side;
-    el.style.setProperty("--mm-color", this.colorOf(id));
-    if (depth === 0) el.style.color = readableOn(this.colorOf(id));
+    const plain = this.colorOf(id) === PLAIN;
+    el.classList.toggle("mm-plain", plain);
+    el.style.setProperty("--mm-color", this.shownColor(id));
+    if (depth === 0 && !plain) el.style.color = readableOn(this.colorOf(id));
     else el.style.color = "";
     el.setAttribute("aria-label", node.text || "Tópico sem texto");
     if (!(this.editing && this.editing.id === id)) parts.text.textContent = node.text;
@@ -914,7 +925,7 @@
       const path = svgEl("path", {
         d: "M" + sx + " " + sy + " C" + (sx + dx) + " " + sy + " " + (ex - dx) + " " + ey + " " + ex + " " + ey,
         fill: "none",
-        stroke: this.colorOf(id),
+        stroke: this.shownColor(id),
         "stroke-width": depth === 1 ? 3 : depth === 2 ? 2 : 1.5,
         "stroke-linecap": "round",
       });
@@ -1086,7 +1097,8 @@
       {
         const color = this.iconButton("", isRoot ? "Cor do tema central" : "Cor do ramo", () => this.openColorPicker(id));
         const dot = this.make("span", "mm-color-dot");
-        dot.style.background = this.colorOf(id);
+        dot.style.background = this.shownColor(id);
+        if (this.colorOf(id) === PLAIN) dot.classList.add("mm-color-dot-plain");
         color.appendChild(dot);
         add(color);
       }
@@ -1148,8 +1160,8 @@
       b.appendChild(this.make("span", "", theme.name));
       const chips = this.make("span", "mm-theme-chips");
       [theme.root].concat(theme.branches.slice(0, 5)).forEach((color) => {
-        const chip = this.make("span", "mm-theme-chip");
-        chip.style.background = color;
+        const chip = this.make("span", "mm-theme-chip" + (color === PLAIN ? " mm-theme-chip-plain" : ""));
+        if (color !== PLAIN) chip.style.background = color;
         chips.appendChild(chip);
       });
       b.appendChild(chips);
