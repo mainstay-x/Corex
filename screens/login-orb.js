@@ -8,6 +8,12 @@
   let energy = 0;
   const waves = [];
 
+  const root = canvas.closest(".login-view");
+  const THEMES = {
+    escuro: { dust: "225,228,232", halo: ["235,238,242", "200,205,212"], haloA: 0.2, line: "225,229,235", trail: "240,242,245", wave: "240,242,246", core: ["#ffffff", "#d7dbe1", "#6e747d"], glow: "rgba(235,238,245,0.7)", el: "255,255,255", elGlow: "rgba(255,255,255,0.9)" },
+    claro: { dust: "70,76,84", halo: ["60,66,74", "60,66,74"], haloA: 0.1, line: "58,64,72", trail: "40,44,50", wave: "40,44,50", core: ["#8e949d", "#3a3f46", "#16181b"], glow: "rgba(30,34,40,0.35)", el: "28,31,36", elGlow: "rgba(30,34,40,0.45)" },
+  };
+  const theme = () => (root && root.classList.contains("login-claro") ? THEMES.claro : THEMES.escuro);
   const rings = [
     { r: 1.0, tilt: 0.38, rot: -0.5, spin: 0.05, speed: 0.55, e: 2 },
     { r: 0.8, tilt: 0.3, rot: 0.9, spin: -0.07, speed: -0.8, e: 2 },
@@ -54,6 +60,7 @@
     pointer.x += (pointer.tx - pointer.x) * 0.04;
     pointer.y += (pointer.ty - pointer.y) * 0.04;
     ctx.clearRect(0, 0, w, h);
+    const T = theme();
 
     const bx = w * 0.56, by = h * 0.38;
     const cx = bx, cy = by;
@@ -63,15 +70,15 @@
       const tw = 0.25 + 0.25 * Math.sin(time * 0.8 + d.p);
       const px = ((d.x + Math.sin(time * d.v * 6 + d.p) * 0.02) % 1) * w;
       const py = ((d.y - time * d.v) % 1 + 1) % 1 * h;
-      ctx.fillStyle = `rgba(225,228,232,${tw * 0.6})`;
+      ctx.fillStyle = `rgba(${T.dust},${tw * 0.6})`;
       ctx.beginPath(); ctx.arc(px, py, d.s, 0, 6.283); ctx.fill();
     });
 
     const pulse = 1 + 0.06 * Math.sin(time * 1.6) + energy * 0.25;
     const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.25);
-    halo.addColorStop(0, "rgba(235,238,242,0.20)");
-    halo.addColorStop(0.35, "rgba(200,205,212,0.07)");
-    halo.addColorStop(1, "rgba(200,205,212,0)");
+    halo.addColorStop(0, `rgba(${T.halo[0]},${T.haloA})`);
+    halo.addColorStop(0.35, `rgba(${T.halo[1]},${T.haloA * 0.35})`);
+    halo.addColorStop(1, `rgba(${T.halo[1]},0)`);
     ctx.fillStyle = halo;
     ctx.beginPath(); ctx.arc(cx, cy, R * 1.25, 0, 6.283); ctx.fill();
 
@@ -84,7 +91,7 @@
         const p = ringPoint(ring, (k / 120) * 6.2832, RR);
         const q = pull(p.x, p.y, cx, cy);
         if (prev) {
-          ctx.strokeStyle = `rgba(225,229,235,${0.2 + prev.f * 0.6})`;
+          ctx.strokeStyle = `rgba(${T.line},${0.2 + prev.f * 0.6})`;
           ctx.lineWidth = 1 + prev.f * 1.4;
           ctx.beginPath(); ctx.moveTo(cx + prev.x, cy + prev.y); ctx.lineTo(cx + q.x, cy + q.y); ctx.stroke();
         }
@@ -102,7 +109,7 @@
         const p = ringPoint(el.ring, a, el.RR);
         const f = 1 - t / 22;
         const q = pull(p.x, p.y, cx, cy);
-        ctx.fillStyle = `rgba(240,242,245,${f * f * (0.55 + q.f * 0.4)})`;
+        ctx.fillStyle = `rgba(${T.trail},${f * f * (0.55 + q.f * 0.4)})`;
         ctx.beginPath(); ctx.arc(cx + q.x, cy + q.y, 0.8 + f * (2.2 + q.f * 2), 0, 6.283); ctx.fill();
       }
     });
@@ -112,7 +119,7 @@
       wv.t += dt;
       const k = wv.t / 1.6;
       if (k >= 1) { waves.splice(i, 1); continue; }
-      ctx.strokeStyle = `rgba(240,242,246,${(1 - k) * 0.45})`;
+      ctx.strokeStyle = `rgba(${T.wave},${(1 - k) * 0.45})`;
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(wv.x, wv.y, k * R * 1.9, 0, 6.283); ctx.stroke();
     }
@@ -120,10 +127,10 @@
     // núcleo
     const nr = R * 0.17 * pulse;
     const core = ctx.createRadialGradient(cx - nr * 0.3, cy - nr * 0.35, nr * 0.1, cx, cy, nr);
-    core.addColorStop(0, "#ffffff");
-    core.addColorStop(0.45, "#d7dbe1");
-    core.addColorStop(1, "#6e747d");
-    ctx.shadowColor = "rgba(235,238,245,0.7)";
+    core.addColorStop(0, T.core[0]);
+    core.addColorStop(0.45, T.core[1]);
+    core.addColorStop(1, T.core[2]);
+    ctx.shadowColor = T.glow;
     ctx.shadowBlur = 40 * pulse;
     ctx.fillStyle = core;
     ctx.beginPath(); ctx.arc(cx, cy, nr, 0, 6.283); ctx.fill();
@@ -133,10 +140,10 @@
     electrons.forEach((el) => {
       const p = ringPoint(el.ring, el.base, el.RR);
       const front = p.depth > 0 ? 1 : 0.55;
-      ctx.shadowColor = "rgba(255,255,255,0.9)";
+      ctx.shadowColor = T.elGlow;
       const q = pull(p.x, p.y, cx, cy);
       ctx.shadowBlur = 14 + q.f * 22;
-      ctx.fillStyle = `rgba(255,255,255,${front})`;
+      ctx.fillStyle = `rgba(${T.el},${front})`;
       ctx.beginPath(); ctx.arc(cx + q.x, cy + q.y, 3.2 + p.depth * 0.9 + q.f * 2.5, 0, 6.283); ctx.fill();
       ctx.shadowBlur = 0;
     });

@@ -1898,3 +1898,39 @@ html[data-env="am"] .profile-avatar { border-color: var(--line); background: lin
   .login-view { background: #121315; }
   .mobile-brand { margin-bottom: 40px; }
 }
+
+/* Login claro (experimento). Para voltar ao escuro: tirar a classe login-claro do #login-view
+   e trocar as duas logos do login para corex-logo-claro.png em index.html. */
+.login-view.login-claro { background: #f4f3ef; color: #1c1e21; }
+.login-view.login-claro .login-brand {
+  background:
+    radial-gradient(circle at 56% 38%, rgba(255, 255, 255, 0.9), transparent 55%),
+    linear-gradient(160deg, #f7f6f2 0%, #efeeea 60%, #e8e7e2 100%);
+  border-right: 1px solid rgba(28, 30, 33, 0.08);
+  color: #1c1e21;
+}
+.login-view.login-claro .login-brand .eyebrow,
+.login-view.login-claro .login-card .eyebrow { color: #6b7078; }
+.login-view.login-claro .login-brand h1 { color: #16181b; }
+.login-view.login-claro .login-brand h1 span { color: #7b8089; }
+.login-view.login-claro .login-brand-copy > p:last-child { color: #5d626b; }
+.login-view.login-claro .login-brand-foot { color: #8b9098; }
+.login-view.login-claro .login-panel { background: #fbfaf8; }
+.login-view.login-claro .login-card h2 { color: #16181b; }
+.login-view.login-claro .login-intro { color: #6b7078; }
+.login-view.login-claro .login-card label { color: #3a3f46; }
+.login-view.login-claro .login-card input { color: #16181b; background: #fff; border-color: #dcdad4; }
+.login-view.login-claro .login-card input::placeholder { color: #9a9ea6; }
+.login-view.login-claro .login-card input:focus { border-color: #4a4f57; box-shadow: 0 0 0 3px rgba(28, 30, 33, 0.08); }
+.login-view.login-claro .login-card .input-action { color: #4a4f57; }
+.login-view.login-claro .login-card .button-primary {
+  color: #fff;
+  background: linear-gradient(115deg, #2a2d32, #16181b);
+  box-shadow: 0 10px 22px rgba(22, 24, 27, 0.22);
+}
+.login-view.login-claro .login-card .button-secondary { color: #2a2d32; background: #fff; border-color: #dcdad4; }
+.login-view.login-claro .login-card .mfa-secret { color: #2a2d32; background: #fff; border-color: #dcdad4; }
+.login-view.login-claro .login-card .mfa-secret-label,
+.login-view.login-claro .login-card .mfa-timer { color: #6b7078; }
+.login-view.login-claro .login-help { color: #8b9098; }
+@media (max-width: 780px) { .login-view.login-claro { background: #fbfaf8; } }
