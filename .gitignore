@@ -23,3 +23,4 @@
 !/screens/*.js
 /assets/*
 !/assets/*.png
+!/assets/*.svg
