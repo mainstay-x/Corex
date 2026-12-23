@@ -89,6 +89,7 @@
     { id: "mao", label: "À mão" },
     { id: "caneta", label: "Caneta" },
     { id: "serifa", label: "Serifada" },
+    { id: "meutraco", label: "Meu Traço" },
   ];
   const FONT_TYPES = ["sticky", "shape", "text"];
 

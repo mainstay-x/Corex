@@ -42,6 +42,7 @@
     { id: "mao", label: "À mão" },
     { id: "caneta", label: "Caneta" },
     { id: "serifa", label: "Serifada" },
+    { id: "meutraco", label: "Meu Traço" },
   ];
   // Tamanhos fixos do texto do tópico; "normal" é gravado como null (classes mm-size-* em styles.css).
   const SIZES = [

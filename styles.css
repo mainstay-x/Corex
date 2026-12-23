@@ -1578,6 +1578,8 @@ textarea:focus {
 .cx-font-titulo { font-family: "Manrope", sans-serif; }
 .cx-font-mao { font-family: "Caveat", cursive; font-size-adjust: 0.5; }
 .cx-font-caneta { font-family: "Patrick Hand", cursive; font-size-adjust: 0.5; }
+@font-face { font-family: "MeuTraco"; src: url("assets/meutraco.ttf?v=20261223-meutraco") format("truetype"); font-display: swap; }
+.cx-font-meutraco { font-family: "MeuTraco", cursive; }
 .cx-font-serifa { font-family: "Lora", serif; font-size-adjust: 0.5; }
 .mm-font-list { display: grid; gap: 2px; min-width: 180px; }
 .mm-font-option { font-size: 17px; }
