@@ -89,7 +89,7 @@
     if (meta) meta.setAttribute("content", info ? info.theme : "#f4f7fb");
     elements.productEnv.textContent = info ? info.label : "Comercial";
     elements.switchEnvLabel.textContent = info ? info.label + " · trocar" : "Ambiente";
-    elements.sidebarLogo.src = "assets/" + (env === "am" ? "corex-logo-escuro.svg" : "corex-logo-claro.svg") + "?v=20261223-briefing";
+    elements.sidebarLogo.src = "assets/" + (env === "am" ? "corex-logo-escuro.svg" : "corex-logo-claro.svg") + "?v=20261223-briefing2";
   }
 
   function clear(node) {
@@ -535,7 +535,7 @@
     if (state.route === "users") renderUsers();
     else if (state.route === "am_leads") { setHeader("CRM", "A&M"); window.CorexScreens.amLeads.render(screenContext()); }
     else if (state.route === "lead") { setHeader("Ficha do lead", "CRM"); window.CorexScreens.lead.render(screenContext(), state.routeParam); }
-    else if (state.route === "briefing") { setHeader("Briefing", ""); window.CorexScreens.briefing.render(screenContext()); }
+    else if (state.route === "briefing") { setHeader("Briefing", "Operação SDR"); window.CorexScreens.briefing.render(screenContext()); }
     else if (state.route === "leads") { setHeader("Leads", "Operação SDR"); window.CorexScreens.leads.render(screenContext(), state.routeParam); }
     else if (state.route === "opportunities") { setHeader("Oportunidades", "Operação Closer"); window.CorexScreens.opportunities.render(screenContext()); }
     else if (state.route === "followups") { setHeader("Retornos", state.profile.role === "closer" ? "Operação Closer" : "Operação comercial"); window.CorexScreens.followups.render(screenContext()); }
