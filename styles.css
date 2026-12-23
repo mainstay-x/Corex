@@ -1551,6 +1551,8 @@ textarea:focus {
 .mm-node[data-side="center"] .mm-add-left { right: auto; left: -28px; }
 .mm-add[hidden] { display: none; }
 .mm-node.mm-drop-child, .mm-node.mm-drop-left, .mm-node.mm-drop-right { outline: 2px dashed var(--blue-600); outline-offset: 3px; }
+.mm-node.mm-drop-center { outline: 3px solid var(--blue-600); outline-offset: 4px; box-shadow: 0 0 0 8px rgba(8, 120, 232, 0.18); }
+.mm-ghost.is-center { border-style: solid; background: var(--blue-600); color: #fff; }
 .mm-node.mm-drop-left { box-shadow: -6px 0 0 var(--blue-600); }
 .mm-node.mm-drop-right { box-shadow: 6px 0 0 var(--blue-600); }
 .mm-node.mm-drop-before::before, .mm-node.mm-drop-after::after { content: ""; position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--blue-600); }

@@ -1308,6 +1308,7 @@
     const node = this.nodes.get(id);
     const target = this.nodes.get(targetId);
     if (!this.canEdit || !node || !target || !node.parentId || this.isInside(targetId, id)) return;
+    if (mode === "center") { this.promoteToRoot(id); return; }
     this.change(() => {
       if (mode === "child" || !target.parentId) {
         const kids = this.children(targetId).filter((other) => other !== id && (target.parentId || !side || this.sideOf(other) === side));
@@ -1319,6 +1320,55 @@
       const before = mode === "before" ? list[index - 1] || null : targetId;
       const after = mode === "before" ? targetId : list[index + 1] || null;
       this.reparent(node, target.parentId, this.orderBetween(target.parentId, before, after), target.side);
+    });
+    this.select(id);
+    this.ensureVisible(id);
+  };
+
+  MindMap.prototype.canPromote = function (id) {
+    const node = this.nodes.get(id);
+    return !!(this.canEdit && node && node.parentId);
+  };
+
+  // O tópico arrastado vira o tema central, com todos os seus ramos. Os outros ramos do
+  // centro antigo passam para o novo. O centro antigo some se estiver vazio (texto padrão,
+  // sem nota); se tiver conteúdo, vira um ramo.
+  MindMap.prototype.promoteToRoot = function (id) {
+    const node = this.nodes.get(id);
+    const oldId = this.rootId();
+    const old = this.nodes.get(oldId);
+    if (!this.canPromote(id) || !old || oldId === id) return;
+    this.finishEditing();
+    this.change(() => {
+      this.index();
+      const text = (old.text || "").trim();
+      const empty = (!text || text === "Tema central") && !old.note && !Object.keys(old.markers || {}).length;
+      const ownKids = this.children(id);
+      const oldKids = this.children(oldId).filter((other) => other !== id);
+      node.parentId = null;
+      node.side = null;
+      node.color = null;
+      node.sortOrder = 1024;
+      node.collapsed = false;
+      const used = { right: 0, left: 0 };
+      let n = 0;
+      const place = (kidId, fallbackSide) => {
+        const kid = this.nodes.get(kidId);
+        kid.parentId = id;
+        kid.side = kid.side || fallbackSide;
+        kid.color = kid.color || BRANCH_COLORS[n % BRANCH_COLORS.length];
+        kid.sortOrder = (++n) * 1024;
+        used[kid.side] += 1;
+      };
+      oldKids.forEach((kidId) => place(kidId, "right"));
+      ownKids.forEach((kidId) => { this.nodes.get(kidId).side = null; place(kidId, used.right <= used.left ? "right" : "left"); });
+      if (empty) this.nodes.delete(oldId);
+      else {
+        old.parentId = id;
+        old.side = used.right <= used.left ? "right" : "left";
+        old.color = old.color || BRANCH_COLORS[n % BRANCH_COLORS.length];
+        old.sortOrder = (++n) * 1024;
+      }
     });
     this.select(id);
     this.ensureVisible(id);
@@ -1589,7 +1639,21 @@
       if (!file) return;
       const parsed = window.CorexOpml.parse(file.text);
       if (parsed.error) { this.ctx.toast(parsed.error, "error"); return; }
-      const added = this.insertOutline(this.selected || this.rootId(), parsed.roots);
+      const rootId = this.rootId();
+      const base = rootId ? this.nodes.get(rootId) : null;
+      const blank = base && this.nodes.size === 1 && !base.note && !(base.text || "").trim().replace(/^Tema central$/, "");
+      let added;
+      if (blank && parsed.roots.length === 1 && (!this.selected || this.selected === rootId)) {
+        const top = parsed.roots[0];
+        const limit = window.CorexOutline ? window.CorexOutline.TEXT_LIMIT : TEXT_LIMIT;
+        this.change(() => {
+          base.text = (top.text || "").slice(0, limit);
+          base.note = top.note || null;
+          base.markers = top.status ? { status: top.status } : {};
+        });
+        added = top.children.length ? this.insertOutline(rootId, top.children) : 0;
+        added += 1;
+      } else added = this.insertOutline(this.selected || rootId, parsed.roots);
       if (added) this.ctx.toast(added + (added === 1 ? " tópico importado." : " tópicos importados."), "success");
     } catch (error) {
       this.ctx.toast(error.message, "error");
@@ -1757,9 +1821,11 @@
   MindMap.prototype.updateDropTarget = function (e) {
     if (this.drag.target) {
       const old = this.els.get(this.drag.target.id);
-      if (old) old.classList.remove("mm-drop-child", "mm-drop-before", "mm-drop-after", "mm-drop-left", "mm-drop-right");
+      if (old) old.classList.remove("mm-drop-child", "mm-drop-before", "mm-drop-after", "mm-drop-left", "mm-drop-right", "mm-drop-center");
     }
     this.drag.target = null;
+    this.drag.ghost.textContent = this.nodes.get(this.drag.id).text || "Tópico";
+    this.drag.ghost.classList.remove("is-center");
     const els = document.elementsFromPoint(e.clientX, e.clientY);
     for (const item of els) {
       const el = item.closest ? item.closest(".mm-node") : null;
@@ -1770,14 +1836,19 @@
       const rect = el.getBoundingClientRect();
       let mode = "child";
       let side = null;
-      if (!node.parentId) side = e.clientX < rect.left + rect.width / 2 ? "left" : "right";
-      else {
+      if (!node.parentId) {
+        const rel = (e.clientX - rect.left) / rect.width;
+        if (this.canPromote(this.drag.id) && rel > 0.3 && rel < 0.7) mode = "center";
+        else side = e.clientX < rect.left + rect.width / 2 ? "left" : "right";
+      } else {
         const rel = (e.clientY - rect.top) / rect.height;
         if (rel < 0.25) mode = "before";
         else if (rel > 0.75) mode = "after";
       }
       this.drag.target = { id, mode, side };
-      el.classList.add(mode === "child" ? (side ? "mm-drop-" + side : "mm-drop-child") : "mm-drop-" + mode);
+      el.classList.add(mode === "center" ? "mm-drop-center" : mode === "child" ? (side ? "mm-drop-" + side : "mm-drop-child") : "mm-drop-" + mode);
+      this.drag.ghost.textContent = mode === "center" ? "Vira o tema central" : (this.nodes.get(this.drag.id).text || "Tópico");
+      this.drag.ghost.classList.toggle("is-center", mode === "center");
       break;
     }
   };
@@ -1800,7 +1871,7 @@
       if (el) el.classList.remove("is-dragging");
       if (drag.target) {
         const target = this.els.get(drag.target.id);
-        if (target) target.classList.remove("mm-drop-child", "mm-drop-before", "mm-drop-after", "mm-drop-left", "mm-drop-right");
+        if (target) target.classList.remove("mm-drop-child", "mm-drop-before", "mm-drop-after", "mm-drop-left", "mm-drop-right", "mm-drop-center");
         this.moveTo(drag.id, drag.target.id, drag.target.mode, drag.target.side);
       }
     }
