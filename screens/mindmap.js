@@ -1330,48 +1330,50 @@
     return !!(this.canEdit && node && node.parentId);
   };
 
-  // O tópico arrastado vira o tema central, com todos os seus ramos. Os outros ramos do
-  // centro antigo passam para o novo. O centro antigo some se estiver vazio (texto padrão,
-  // sem nota); se tiver conteúdo, vira um ramo.
+  // O tópico arrastado vira o tema central, com todos os seus ramos. A linha do tema central
+  // no banco continua a mesma (só pode existir uma sem pai, e ela não pode ser excluída):
+  // o conteúdo dos dois tópicos é trocado e os ramos do tópico passam para o tema central.
+  // O conteúdo do centro antigo some se for vazio (texto padrão, sem nota); senão fica
+  // num ramo do novo centro.
+  const CONTENT_FIELDS = ["text", "note", "bold", "font", "fontSize", "markers"];
+
   MindMap.prototype.promoteToRoot = function (id) {
     const node = this.nodes.get(id);
-    const oldId = this.rootId();
-    const old = this.nodes.get(oldId);
-    if (!this.canPromote(id) || !old || oldId === id) return;
+    const rootId = this.rootId();
+    const root = this.nodes.get(rootId);
+    if (!this.canPromote(id) || !root || rootId === id) return;
     this.finishEditing();
     this.change(() => {
       this.index();
-      const text = (old.text || "").trim();
-      const empty = (!text || text === "Tema central") && !old.note && !Object.keys(old.markers || {}).length;
+      const text = (root.text || "").trim();
+      const empty = (!text || text === "Tema central") && !root.note && !Object.keys(root.markers || {}).length;
       const ownKids = this.children(id);
-      const oldKids = this.children(oldId).filter((other) => other !== id);
-      node.parentId = null;
-      node.side = null;
-      node.color = null;
-      node.sortOrder = 1024;
-      node.collapsed = false;
+      const rootKids = this.children(rootId).filter((other) => other !== id);
       const used = { right: 0, left: 0 };
-      let n = 0;
-      const place = (kidId, fallbackSide) => {
+      rootKids.forEach((kidId) => { used[this.sideOf(kidId)] += 1; });
+      let order = rootKids.length ? this.nodes.get(rootKids[rootKids.length - 1]).sortOrder : 0;
+      let colors = rootKids.length;
+      const adopt = (kidId) => {
         const kid = this.nodes.get(kidId);
-        kid.parentId = id;
-        kid.side = kid.side || fallbackSide;
-        kid.color = kid.color || BRANCH_COLORS[n % BRANCH_COLORS.length];
-        kid.sortOrder = (++n) * 1024;
-        used[kid.side] += 1;
+        const side = used.right <= used.left ? "right" : "left";
+        used[side] += 1;
+        kid.parentId = rootId;
+        kid.side = side;
+        kid.color = kid.color || BRANCH_COLORS[colors++ % BRANCH_COLORS.length];
+        kid.sortOrder = (order += 1024);
       };
-      oldKids.forEach((kidId) => place(kidId, "right"));
-      ownKids.forEach((kidId) => { this.nodes.get(kidId).side = null; place(kidId, used.right <= used.left ? "right" : "left"); });
-      if (empty) this.nodes.delete(oldId);
-      else {
-        old.parentId = id;
-        old.side = used.right <= used.left ? "right" : "left";
-        old.color = old.color || BRANCH_COLORS[n % BRANCH_COLORS.length];
-        old.sortOrder = (++n) * 1024;
-      }
+      const saved = {};
+      CONTENT_FIELDS.forEach((field) => { saved[field] = root[field]; root[field] = node[field]; });
+      root.collapsed = false;
+      ownKids.forEach(adopt);
+      if (empty) { this.nodes.delete(id); return; }
+      CONTENT_FIELDS.forEach((field) => { node[field] = saved[field]; });
+      node.color = null;
+      node.collapsed = false;
+      adopt(id);
     });
-    this.select(id);
-    this.ensureVisible(id);
+    this.select(rootId);
+    this.ensureVisible(rootId);
   };
 
   // Alt+setas: cima e baixo trocam a ordem; para fora vira filho do irmão de cima;
