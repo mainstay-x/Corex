@@ -123,6 +123,8 @@
     host.appendChild(timeline); return host;
   }
 
+  function withOpenFollowups(data) { return { ...data.lead, open_followups: data.followups.filter((item) => item.status === "aberto") }; }
+
   function followups(context, data, catalog, reload) {
     const host = context.make("div");
     const add = context.make("button", "button button-primary", "Novo retorno");
@@ -198,16 +200,14 @@
       if (item.status === "aberto" && canEditLead(context.currentProfile, data.lead)) {
         const edit = context.make("button", "table-action", "Editar");
         edit.type = "button";
-        edit.addEventListener("click", () => context.openPanel("Editar retorno", ui().followupEditor(context, item, reload)));
+        edit.addEventListener("click", () => context.openPanel("Editar retorno", ui().followupEditor(context, item, reload, withOpenFollowups(data))));
         card.appendChild(edit);
         const done = context.make("button", "table-action", item.type === "reuniao" ? "Marcar realizada" : "Concluir");
         done.type = "button";
         done.addEventListener("click", async () => {
           const changes = { status: "feito", done_at: new Date().toISOString() };
           if (item.type === "reuniao") changes.meeting_status = "realizada";
-          await context.api.updateFollowup(item.id, changes);
-          ui().store.invalidateLeads();
-          await reload();
+          try { await ui().closeFollowup(context, withOpenFollowups(data), item, changes, reload); } catch (error) { context.toast(error.message, "error"); }
         });
         card.appendChild(done);
       } else if (item.status !== "aberto") {
@@ -253,22 +253,14 @@
         priceRequest.addEventListener("click", async () => { try { await context.api.updateLead(leadId, { price_requested_at: new Date().toISOString() }); ui().store.invalidateLeads(); context.toast("Pedido de preço registrado.", "success"); await reload(); } catch (error) { context.toast(error.message, "error"); } }); actions.appendChild(priceRequest);
       }
       const stageButton = context.make("button", "button button-secondary", "Mudar etapa"); stageButton.type = "button";
-      stageButton.addEventListener("click", () => { const stage = ui().select("lead-stage", ["novo", "contato_iniciado", "qualificado", "aula_gratuita", "perdido_adiado"].map((value) => ({ value, label: ui().stageLabels[value] })), data.lead.stage); context.openPanel("Mudar etapa", panelForm(context, "Etapa do SDR", [{ label: "Etapa", control: stage }], async () => { await context.api.updateLead(leadId, { stage: stage.value }); ui().store.invalidateLeads(); await reload(); })); });
+      stageButton.addEventListener("click", () => context.openPanel("Mudar etapa", ui().outcomeForm(context, withOpenFollowups(data), { stages: ["novo", "contato_iniciado", "qualificado", "aula_gratuita", "perdido_adiado"], stage: data.lead.stage, onSaved: reload })));
       const handoff = context.make("button", "button button-primary", "Passar ao Closer"); handoff.type = "button";
       handoff.addEventListener("click", () => openHandoff(context, data.lead, data.interests, catalog, () => context.navigate("leads")));
       if (canRunSdrFlow) actions.append(stageButton, handoff);
       if (canRunCloserFlow && data.lead.stage !== "pago" && data.lead.stage !== "perdido_adiado") {
         const lost = context.make("button", "button button-secondary", "Marcar perdido ou adiado");
         lost.type = "button";
-        lost.addEventListener("click", async () => {
-          try {
-            await context.api.updateLead(leadId, { stage: "perdido_adiado" });
-            ui().store.invalidateLeads();
-            await reload();
-          } catch (error) {
-            context.toast(error.message, "error");
-          }
-        });
+        lost.addEventListener("click", () => context.openPanel("Perdido ou adiado", ui().outcomeForm(context, withOpenFollowups(data), { stages: ["perdido_adiado"], stage: "perdido_adiado", onSaved: reload })));
         actions.appendChild(lost);
       }
       hero.append(title, actions);

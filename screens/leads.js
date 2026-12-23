@@ -243,6 +243,11 @@
           leadScreen().openHandoff(context, lead, lead.interests, catalog, () => render(context, param));
           return;
         }
+        // Perda pede motivo; lead ativo sem retorno aberto pede o próximo passo.
+        if (stageId === "perdido_adiado" || ui.needsNextStep(lead, stageId)) {
+          context.openPanel("Mudar etapa", ui.outcomeForm(context, lead, { stages: SDR_STAGES, stage: stageId, onSaved: () => render(context, param) }));
+          return;
+        }
         const previous = lead.stage;
         lead.stage = stageId; draw();
         try {

@@ -41,17 +41,85 @@
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (!form.reportValidity()) return;
-      await context.api.updateFollowup(item.id, {
+      const changes = {
         meeting_status: status.value,
         meeting_url: link.value.trim() || null,
         meeting_platform: platform.value || null,
         ...workflowForMeetingStatus(status.value),
-      });
-      context.closePanel();
-      ui.store.invalidateLeads();
-      await render(context);
+      };
+      try {
+        if (changes.status !== "aberto") { await ui.closeFollowup(context, item.lead, item, changes, () => render(context)); return; }
+        await context.api.updateFollowup(item.id, changes);
+        context.closePanel();
+        ui.store.invalidateLeads();
+        await render(context);
+      } catch (error) {
+        context.toast(error.message, "error");
+      }
     });
     return form;
+  }
+
+  // Lista do dia: um lead por linha, na ordem em que deve ser atendido.
+  const NEW_PER_DAY = 15;
+  function dayList(ui, leads, now) {
+    const groups = { respondeu: [], pagamento: [], retorno: [], novo: [] };
+    leads.forEach((lead) => {
+      const last = lead.last_interaction;
+      const active = ui.ACTIVE_STAGES.includes(lead.stage);
+      const recent = last && now - new Date(last.occurred_at) < 7 * 86400000;
+      const next = lead.open_followups[0] || null;
+      if (last && last.direction === "in" && (active || (recent && lead.stage !== "perdido_adiado"))) groups.respondeu.push({ lead, next, at: new Date(last.occurred_at), why: "Respondeu em " + ui.formatDate(last.occurred_at, true) });
+      else if (lead.stage === "pagamento_pendente" || lead.stage === "link_enviado") groups.pagamento.push({ lead, next, at: new Date(next ? next.due_at : lead.updated_at), why: next && next.reason ? next.reason : "Pagamento pendente" });
+      else if (next && (new Date(next.due_at) <= now || ui.isSameSaoPauloDay(next.due_at, now))) groups.retorno.push({ lead, next, at: new Date(next.due_at), why: ui.formatDate(next.due_at, true) + " · " + (next.reason || "Sem motivo") });
+      else if (active && !next) groups.novo.push({ lead, next, at: new Date(lead.created_at), why: lead.stage === "novo" ? "Primeiro contato" : "Sem próximo passo" });
+    });
+    groups.respondeu.sort((a, b) => b.at - a.at);
+    groups.pagamento.sort((a, b) => a.at - b.at);
+    groups.retorno.sort((a, b) => b.at - a.at);
+    groups.novo.sort((a, b) => Number(a.lead.stage === "novo") - Number(b.lead.stage === "novo") || b.at - a.at);
+    return groups;
+  }
+
+  function drawDayList(context, ui, leads, host, render) {
+    const groups = dayList(ui, leads, new Date());
+    const waiting = Math.max(0, groups.novo.length - NEW_PER_DAY);
+    const labels = [["respondeu", "1. Respondeu"], ["pagamento", "2. Pagamento"], ["retorno", "3. Retorno"], ["novo", "4. Lead novo"]];
+    const strip = context.make("div", "watcher-strip");
+    labels.forEach(([key, label]) => strip.appendChild(context.make("span", "badge neutral", label + " · " + groups[key].length)));
+    host.appendChild(strip);
+    const shell = context.make("div", "table-shell");
+    const rows = labels.flatMap(([key, label]) => (key === "novo" ? groups[key].slice(0, NEW_PER_DAY) : groups[key]).map((entry) => ({ ...entry, label })));
+    if (!rows.length) { shell.appendChild(context.make("div", "empty-state", "Nada pendente")); host.appendChild(shell); return; }
+    const table = context.make("table", "data-table");
+    const head = document.createElement("thead");
+    const header = document.createElement("tr");
+    ["Prioridade", "Lead", "Etapa", "O que fazer", "Ações"].forEach((label) => header.appendChild(context.make("th", "", label)));
+    head.appendChild(header);
+    const body = document.createElement("tbody");
+    rows.forEach(({ lead, next, why, label }) => {
+      const row = document.createElement("tr");
+      [label, lead.name, ui.stageLabels[lead.stage] || lead.stage, why].forEach((value) => { const cell = document.createElement("td"); cell.textContent = value; row.appendChild(cell); });
+      const actions = document.createElement("td");
+      const open = context.make("button", "table-action", "Abrir");
+      open.type = "button";
+      open.addEventListener("click", () => context.navigate("lead", lead.id));
+      actions.appendChild(open);
+      if (next && next.type !== "reuniao") {
+        const done = context.make("button", "table-action", "Concluir");
+        done.type = "button";
+        done.addEventListener("click", async () => {
+          try { await ui.closeFollowup(context, lead, next, { status: "feito", done_at: new Date().toISOString() }, () => render(context)); } catch (error) { context.toast(error.message, "error"); }
+        });
+        actions.appendChild(done);
+      }
+      row.appendChild(actions);
+      body.appendChild(row);
+    });
+    table.append(head, body);
+    shell.appendChild(table);
+    host.appendChild(shell);
+    if (waiting) host.appendChild(context.make("p", "", waiting + " leads sem próximo passo aguardam os próximos dias."));
   }
 
   async function render(context) {
@@ -65,10 +133,11 @@
       title.append(context.make("h2", "", "Fila de retornos"), context.make("p", "", "Próximos passos organizados por prazo."));
       const tabs = context.make("div", "tab-bar");
       const host = context.make("div");
-      let active = "vencidos";
+      let active = "dia";
 
       function draw() {
         context.clear(host);
+        if (active === "dia") { drawDayList(context, ui, leads, host, render); return; }
         const now = new Date();
         const limit = ui.addDays(now, 7);
         const items = [];
@@ -138,16 +207,14 @@
             const done = context.make("button", "table-action", "Concluir");
             done.type = "button";
             done.addEventListener("click", async () => {
-              await context.api.updateFollowup(item.id, { status: "feito", done_at: new Date().toISOString() });
-              ui.store.invalidateLeads();
-              await render(context);
+              try { await ui.closeFollowup(context, item.lead, item, { status: "feito", done_at: new Date().toISOString() }, () => render(context)); } catch (error) { context.toast(error.message, "error"); }
             });
             actions.appendChild(done);
           }
 
           const edit = context.make("button", "table-action", "Editar");
           edit.type = "button";
-          edit.addEventListener("click", () => context.openPanel("Editar retorno", ui.followupEditor(context, item, () => render(context))));
+          edit.addEventListener("click", () => context.openPanel("Editar retorno", ui.followupEditor(context, item, () => render(context), item.lead)));
           actions.appendChild(edit);
           row.appendChild(actions);
           body.appendChild(row);
@@ -157,7 +224,7 @@
         host.appendChild(shell);
       }
 
-      [["vencidos", "Vencidos"], ["hoje", "Hoje"], ["proximos", "Próximos 7 dias"]].forEach(([key, label], index) => {
+      [["dia", "Lista do dia"], ["vencidos", "Vencidos"], ["hoje", "Hoje"], ["proximos", "Próximos 7 dias"]].forEach(([key, label], index) => {
         const button = context.make("button", "tab-button" + (index === 0 ? " active" : ""), label);
         button.type = "button";
         button.addEventListener("click", () => {

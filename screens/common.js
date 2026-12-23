@@ -189,7 +189,117 @@
     });
   }
 
-  function followupEditor(context, item, onSaved) {
+  // Etapas em que o lead ainda está em atendimento: sempre precisa de um próximo retorno.
+  const ACTIVE_STAGES = ["novo", "contato_iniciado", "qualificado", "aula_gratuita", "oferta_apresentada", "passagem_closer", "link_enviado", "pagamento_pendente"];
+  const lossReasons = [
+    { value: "valor", label: "Preço" },
+    { value: "tempo_embarque", label: "Data ou embarque" },
+    { value: "silencio", label: "Silêncio, não respondeu" },
+    { value: "encaixe", label: "Curso não serve para ele" },
+    { value: "pagamento", label: "Forma de pagamento" },
+    { value: "confianca", label: "Confiança" },
+    { value: "outro", label: "Outro" },
+  ];
+
+  // Falta próximo passo se o lead segue ativo e não sobra outro retorno aberto além do informado.
+  function needsNextStep(lead, stage, closingId) {
+    return ACTIVE_STAGES.includes(stage) && !(lead.open_followups || []).some((item) => item.id !== closingId);
+  }
+
+  // Formulário único para mudar etapa ou encerrar retorno.
+  // options: stages (etapas oferecidas), stage (inicial), item e changes (retorno a encerrar), onSaved.
+  function outcomeForm(context, lead, options) {
+    const form = context.make("form", "panel-form");
+    blockEnterSubmit(form);
+    const section = context.make("section", "form-section");
+    section.appendChild(context.make("h3", "", lead.name));
+    const values = options.stages.includes(options.stage) ? options.stages : [options.stage].concat(options.stages);
+    const stage = select("outcome-stage", values.map((value) => ({ value, label: stageLabels[value] || value })), options.stage);
+    field(context, section, "Etapa", stage);
+
+    const nextWrap = context.make("div");
+    const due = input("outcome-due", "datetime-local", localInputValue(addDays(new Date(), 2)), false);
+    const reason = input("outcome-reason", "text", "", false);
+    reason.placeholder = "Ex.: confirmar se recebeu a ementa";
+    field(context, nextWrap, "Próximo retorno, obrigatório", due);
+    field(context, nextWrap, "O que fazer", reason);
+
+    const lossWrap = context.make("div");
+    const category = select("outcome-loss", lossReasons, "", true);
+    const note = input("outcome-loss-note", "text", "", false);
+    const resume = input("outcome-resume", "date", "", false);
+    field(context, lossWrap, "Motivo da perda, obrigatório", category);
+    field(context, lossWrap, "Observação, opcional", note);
+    field(context, lossWrap, "Retomar em, opcional", resume);
+    section.append(nextWrap, lossWrap);
+
+    const sync = () => {
+      const lost = stage.value === "perdido_adiado";
+      const next = needsNextStep(lead, stage.value, options.item && options.item.id);
+      nextWrap.hidden = !next;
+      due.required = next;
+      reason.required = next;
+      lossWrap.hidden = !lost;
+      category.required = lost;
+    };
+    stage.addEventListener("change", sync);
+    sync();
+
+    const actions = context.make("div", "form-actions");
+    const cancel = context.make("button", "button button-secondary", "Cancelar");
+    cancel.type = "button";
+    cancel.addEventListener("click", context.closePanel);
+    const save = context.make("button", "button button-primary", "Salvar");
+    save.type = "submit";
+    actions.append(cancel, save);
+    form.append(section, actions);
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      if (due.required && !reason.value.trim()) { context.toast("Informe o que fazer no próximo retorno.", "error"); return; }
+      save.disabled = true;
+      const now = new Date().toISOString();
+      try {
+        if (stage.value === "perdido_adiado") {
+          await context.api.addObjection({ lead_id: lead.id, category: category.value, text: "Motivo da perda" + (note.value.trim() ? ": " + note.value.trim() : "") });
+          if (resume.value) await context.api.addFollowups([{ lead_id: lead.id, type: "reativacao", due_at: new Date(resume.value + "T09:00:00-03:00").toISOString(), reason: "Retomar contato" + (note.value.trim() ? ": " + note.value.trim() : "") }]);
+          if (stage.value !== lead.stage) await context.api.updateLead(lead.id, { stage: stage.value });
+          // Os retornos que restaram deixam de valer; avisos de turma continuam.
+          for (const item of lead.open_followups || []) {
+            if (item.class_id || (options.item && item.id === options.item.id)) continue;
+            await context.api.updateFollowup(item.id, { status: "cancelado", done_at: now, ...(item.type === "reuniao" ? { meeting_status: "cancelada" } : {}) });
+          }
+        } else {
+          if (due.required) await context.api.addFollowups([{ lead_id: lead.id, type: "outro", due_at: new Date(due.value).toISOString(), reason: reason.value.trim() }]);
+          if (stage.value !== lead.stage) await context.api.updateLead(lead.id, { stage: stage.value });
+        }
+        if (options.item) await context.api.updateFollowup(options.item.id, options.changes);
+        store.invalidateLeads();
+        context.closePanel();
+        context.toast("Lead atualizado.", "success");
+        await options.onSaved();
+      } catch (error) {
+        save.disabled = false;
+        context.toast(error.message, "error");
+      }
+    });
+    return form;
+  }
+
+  // Encerra um retorno. Se for o último de um lead ativo, pede o próximo passo ou o motivo da perda.
+  async function closeFollowup(context, lead, item, changes, onSaved) {
+    if (needsNextStep(lead, lead.stage, item.id)) {
+      context.openPanel("Qual é o próximo passo?", outcomeForm(context, lead, { stages: [lead.stage, "perdido_adiado"], stage: lead.stage, item, changes, onSaved }));
+      return;
+    }
+    await context.api.updateFollowup(item.id, changes);
+    store.invalidateLeads();
+    context.closePanel();
+    await onSaved();
+  }
+
+  function followupEditor(context, item, onSaved, lead) {
     const form = context.make("form", "panel-form");
     blockEnterSubmit(form);
     const section = context.make("section", "form-section");
@@ -242,7 +352,8 @@
         try {
           const changes = { status: "cancelado", done_at: new Date().toISOString() };
           if (item.type === "reuniao") changes.meeting_status = "cancelada";
-          await finish(changes);
+          if (lead) await closeFollowup(context, lead, item, changes, onSaved);
+          else await finish(changes);
         } catch (error) {
           remove.disabled = false;
           context.toast(error.message, "error");
@@ -300,5 +411,9 @@
     classLabel,
     blockEnterSubmit,
     followupEditor,
+    ACTIVE_STAGES,
+    needsNextStep,
+    outcomeForm,
+    closeFollowup,
   });
 })();
