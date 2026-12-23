@@ -116,23 +116,10 @@
   }
 
 
-  // Leads de fora do Brasil: país informado ou DDI do telefone. Telefone sem DDI e sem país não dá para classificar.
-  const BRAZIL = ["brasil", "brazil", "br"];
-  const COUNTRY_BY_DDI = { "244": "Angola", "351": "Portugal", "51": "Peru" };
-  function origin(lead) {
-    const digits = String(lead.phone || "").replace(/\D/g, "");
-    const country = String(lead.country || "").trim();
-    const key = country.toLowerCase();
-    if (key === "ao" || key === "angola" || digits.startsWith("244")) return { kind: "exterior", label: "Angola" };
-    if (key && key !== "não informado" && !BRAZIL.includes(key)) return { kind: "exterior", label: country };
-    const ddi = ["351", "51"].find((code) => digits.startsWith(code) && digits.length >= 11);
-    if (ddi && !BRAZIL.includes(key)) return { kind: "exterior", label: COUNTRY_BY_DDI[ddi] };
-    if (digits.startsWith("55") && digits.length >= 12 && digits.length <= 13) return { kind: "brasil" };
-    if (BRAZIL.includes(key) && !digits) return { kind: "brasil" };
-    if (!digits && !key) return { kind: "indefinido", label: "Sem telefone nem país" };
-    if (key === "não informado" && !digits) return { kind: "indefinido", label: "Sem telefone nem país" };
-    if (BRAZIL.includes(key)) return { kind: "indefinido", label: "Telefone fora do padrão" };
-    return { kind: "indefinido", label: digits ? "Telefone sem DDI" : "Sem telefone" };
+  // Turma de Angola: só entra quem tem Angola como país ou telefone com DDI +244. Nada além disso.
+  function isAngolan(lead) {
+    const country = String(lead.country || "").trim().toLowerCase();
+    return country === "angola" || country === "ao" || String(lead.phone || "").replace(/\D/g, "").startsWith("244");
   }
 
   function contactTags(lead) {
@@ -151,22 +138,13 @@
     });
   }
 
-  // Turma para leads de fora do Brasil: todos eles entram, não só os quentes.
+  // Turma de Angola: todos os leads de Angola entram, não só os quentes.
   function exteriorLeadsCard(context, leads) {
-    const sorted = (list) => list.slice().sort((a, b) => a.name.localeCompare(b.name));
-    const open = leads.filter((lead) => !lead.paid_at);
-    const exterior = sorted(open.filter((lead) => origin(lead).kind === "exterior"));
-    const unknown = sorted(open.filter((lead) => origin(lead).kind === "indefinido"));
-    const count = (test) => exterior.filter((lead) => test(contactTags(lead))).length;
+    const list = leads.filter((lead) => !lead.paid_at && isAngolan(lead)).sort((a, b) => a.name.localeCompare(b.name));
+    const count = (test) => list.filter((lead) => test(contactTags(lead))).length;
     const card = context.make("section", "surface-card briefing-block");
-    card.append(context.make("h3", "", "Leads de fora do Brasil"), context.make("p", "", exterior.length + " leads · " + count((tag) => tag.phone && tag.email) + " com telefone e e-mail · " + count((tag) => tag.email && !tag.phone) + " só e-mail · " + count((tag) => tag.phone && !tag.email) + " só telefone · " + count((tag) => !tag.phone && !tag.email) + " sem contato"));
-    leadLines(context, card, exterior, (lead) => origin(lead).label + " · " + contactTags(lead).text);
-    if (unknown.length) {
-      const sub = context.make("h3", "", "Sem como classificar");
-      sub.style.marginTop = "18px";
-      card.append(sub, context.make("p", "", unknown.length + " leads sem país e com telefone sem DDI, ou sem telefone. Não dá para saber se são do Brasil."));
-      leadLines(context, card, unknown, (lead) => origin(lead).label + " · " + contactTags(lead).text);
-    }
+    card.append(context.make("h3", "", "Leads de Angola"), context.make("p", "", list.length + " leads · " + count((tag) => tag.phone && tag.email) + " com telefone e e-mail · " + count((tag) => tag.email && !tag.phone) + " só e-mail · " + count((tag) => tag.phone && !tag.email) + " só telefone · " + count((tag) => !tag.phone && !tag.email) + " sem contato"));
+    leadLines(context, card, list, (lead) => contactTags(lead).text);
     return card;
   }
 
@@ -249,5 +227,5 @@
     }
   }
 
-  window.CorexScreens.briefing = Object.freeze({ render, period, stepState, origin });
+  window.CorexScreens.briefing = Object.freeze({ render, period, stepState, isAngolan });
 })();
