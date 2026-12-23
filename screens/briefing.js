@@ -108,7 +108,7 @@
       line.type = "button";
       const tags = [row.interested ? "Quer " + courseName : "", row.lead.temperature || "", ui.stageLabels[row.lead.stage] || row.lead.stage].filter(Boolean).join(" · ");
       line.append(context.make("b", "", row.lead.name), context.make("span", "", tags));
-      line.addEventListener("click", () => context.navigate("leads", ""));
+      line.addEventListener("click", () => context.navigate("lead", row.lead.id));
       card.appendChild(line);
     });
     return card;
