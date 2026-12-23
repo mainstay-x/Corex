@@ -186,16 +186,28 @@
   let openClassId = null;
 
   function classList(context, rows, today, redraw) {
-    const card = context.make("section", "surface-card briefing-block");
-    card.appendChild(context.make("h3", "", "Turmas abertas"));
+    const wrap = context.make("section", "class-list");
+    const head = context.make("div", "class-list-head");
+    head.append(context.make("h3", "", "Turmas abertas"), context.make("p", "", rows.length + (rows.length === 1 ? " turma" : " turmas") + " com aulas pela frente. Clique numa linha para abrir o plano de ação."));
+    wrap.appendChild(head);
     rows.forEach((row) => {
-      const line = context.make("button", "briefing-row");
+      const klass = row.klass;
+      const line = context.make("button", "class-row");
       line.type = "button";
-      line.append(context.make("b", "", row.klass.name + " · " + row.course), context.make("span", "", period(row.klass.start_date, row.klass.end_date) + " · " + daysText(today, row.klass.start_date) + " · pagos " + row.paid));
-      line.addEventListener("click", () => { openClassId = row.klass.id; redraw(); });
-      card.appendChild(line);
+      const date = context.make("span", "class-date");
+      date.append(context.make("b", "", klass.start_date.slice(8, 10)), context.make("span", "", ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][Number(klass.start_date.slice(5, 7)) - 1]));
+      const copy = context.make("span", "class-copy");
+      const code = context.make("span", "class-code", klass.name);
+      if (klass.audience === "exterior") code.appendChild(context.make("em", "", "Turma especial"));
+      copy.append(code, context.make("b", "", row.course), context.make("span", "", "Aulas de " + period(klass.start_date, klass.end_date) + " · " + daysText(today, klass.start_date)));
+      const stats = context.make("span", "class-stats");
+      const stat = (label, value) => { const node = context.make("span", "class-stat"); node.append(context.make("b", "", value), context.make("span", "", label)); return node; };
+      stats.append(stat("Pagos", String(row.paid)), stat("Inscrições até", klass.close_date ? shortDate(klass.close_date) : "-"));
+      line.append(date, copy, stats, context.make("span", "class-arrow", "›"));
+      line.addEventListener("click", () => { openClassId = klass.id; redraw(); });
+      wrap.appendChild(line);
     });
-    return card;
+    return wrap;
   }
 
   async function render(context) {
