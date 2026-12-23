@@ -139,12 +139,14 @@
   }
 
   // Turma de Angola: todos os leads de Angola entram, não só os quentes.
-  function exteriorLeadsCard(context, leads) {
-    const list = leads.filter((lead) => !lead.paid_at && isAngolan(lead)).sort((a, b) => a.name.localeCompare(b.name));
+  // extra_lead_ids: leads incluídos à mão na turma, com o país ainda a confirmar.
+  function exteriorLeadsCard(context, leads, klass) {
+    const extra = new Set(klass.extra_lead_ids || []);
+    const list = leads.filter((lead) => !lead.paid_at && (isAngolan(lead) || extra.has(lead.id))).sort((a, b) => a.name.localeCompare(b.name));
     const count = (test) => list.filter((lead) => test(contactTags(lead))).length;
     const card = context.make("section", "surface-card briefing-block");
-    card.append(context.make("h3", "", "Leads de Angola"), context.make("p", "", list.length + " leads · " + count((tag) => tag.phone && tag.email) + " com telefone e e-mail · " + count((tag) => tag.email && !tag.phone) + " só e-mail · " + count((tag) => tag.phone && !tag.email) + " só telefone · " + count((tag) => !tag.phone && !tag.email) + " sem contato"));
-    leadLines(context, card, list, (lead) => contactTags(lead).text);
+    card.append(context.make("h3", "", "Leads de Angola"), context.make("p", "", list.length + " leads · " + count((tag) => tag.phone && tag.email) + " com telefone e e-mail · " + count((tag) => tag.email && !tag.phone) + " só e-mail · " + count((tag) => tag.phone && !tag.email) + " só telefone · " + count((tag) => !tag.phone && !tag.email) + " sem contato" + (extra.size ? " · " + list.filter((lead) => extra.has(lead.id) && !isAngolan(lead)).length + " com país a confirmar" : "")));
+    leadLines(context, card, list, (lead) => (extra.has(lead.id) && !isAngolan(lead) ? "país a confirmar · " : "") + contactTags(lead).text);
     return card;
   }
 
@@ -230,7 +232,7 @@
       main.appendChild(planCard(context, steps, today));
       const side = context.make("div", "");
       if (current.klass.briefing_info && current.klass.briefing_info.length) side.appendChild(infoCard(context, current.klass));
-      const leadsCard = current.klass.audience === "exterior" ? exteriorLeadsCard(context, leads) : hotLeadsCard(context, leads, current.klass, current.course);
+      const leadsCard = current.klass.audience === "exterior" ? exteriorLeadsCard(context, leads, current.klass) : hotLeadsCard(context, leads, current.klass, current.course);
       leadsCard.style.marginTop = "18px";
       side.appendChild(leadsCard);
       main.appendChild(side);
