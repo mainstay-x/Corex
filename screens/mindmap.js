@@ -17,6 +17,14 @@
   const V_GAP = 12;
   const V_GAP_ROOT = 22;
   const ROOT_COLOR = "#0d1b2e";
+  // Temas prontos: cor do tema central e cores dos ramos principais, em ordem.
+  const THEMES = [
+    { name: "Oceano", root: "#0b3b66", branches: ["#0878e8", "#0e9aa7", "#4aa3df", "#1f6f9c", "#2bb3a3", "#5b8def"] },
+    { name: "Floresta", root: "#1d4d36", branches: ["#2f8f4e", "#7a9a2e", "#a0713a", "#5c8a5a", "#c19a3b", "#6b4f3a"] },
+    { name: "Pôr do sol", root: "#7a1f3d", branches: ["#f08c00", "#ee6a55", "#c2365a", "#f4b13c", "#d9534f", "#a8325e"] },
+    { name: "Aurora", root: "#3d2a7a", branches: ["#9c36b5", "#d6459b", "#5b6ee1", "#7b4fd1", "#e36fb0", "#3f8fe0"] },
+    { name: "Grafite", root: "#2b3340", branches: ["#6b7a90", "#4f6b8a", "#8a96a8", "#3f4a5c", "#7c8aa0", "#5a6a7a"] },
+  ];
   const BRANCH_COLORS = ["#0878e8", "#1f9d55", "#f08c00", "#e03131", "#9c36b5", "#0e9aa7", "#6b7a90"];
   const MARKERS = {
     priority: [
@@ -534,6 +542,9 @@
       const importButton = this.iconButton("Importar", "Importar um OPML neste mapa (entra abaixo do tópico selecionado)", () => this.importOpml());
       importButton.classList.add("mm-text-button");
       header.appendChild(importButton);
+      this.themeButton = this.iconButton("Temas", "Aplicar um tema de cores ao mapa", () => this.openThemePicker());
+      this.themeButton.classList.add("mm-text-button");
+      header.appendChild(this.themeButton);
     }
 
     const historyPanel = make("div", "wb-panel wb-history");
@@ -592,7 +603,7 @@
     this.on(document, "fullscreenchange", () => this.onFullscreenChange());
     this.on(this.root, "mousemove", () => this.showPresentExit());
     this.on(document, "pointerdown", (e) => {
-      if (!this.popover.contains(e.target) && !this.bar.contains(e.target)) this.popover.hidden = true;
+      if (!this.popover.contains(e.target) && !this.bar.contains(e.target) && !(this.themeButton && this.themeButton.contains(e.target))) this.popover.hidden = true;
     });
     this.on(window, "online", () => { this.setSync(this.dirty.size ? "saving" : "saved"); this.scheduleSave(0); });
     this.on(window, "offline", () => this.setSync("offline"));
@@ -1124,6 +1135,39 @@
     auto.addEventListener("click", () => { pop.hidden = true; this.change(() => { node.color = null; }); });
     if (this.depth(id) !== 1) pop.appendChild(auto);
     pop.hidden = false;
+  };
+
+  MindMap.prototype.openThemePicker = function () {
+    const pop = this.popover;
+    if (!pop.hidden && pop.firstChild && pop.firstChild.textContent === "Temas de cores") { pop.hidden = true; return; }
+    pop.textContent = "";
+    pop.appendChild(this.make("p", "wb-popover-title", "Temas de cores"));
+    THEMES.forEach((theme) => {
+      const b = this.make("button", "wb-menu-item mm-theme-option");
+      b.type = "button";
+      b.appendChild(this.make("span", "", theme.name));
+      const chips = this.make("span", "mm-theme-chips");
+      [theme.root].concat(theme.branches.slice(0, 5)).forEach((color) => {
+        const chip = this.make("span", "mm-theme-chip");
+        chip.style.background = color;
+        chips.appendChild(chip);
+      });
+      b.appendChild(chips);
+      b.addEventListener("click", () => { pop.hidden = true; this.applyTheme(theme); });
+      pop.appendChild(b);
+    });
+    pop.hidden = false;
+  };
+
+  // Um único Desfazer volta tudo: as cores escolhidas à mão também são trocadas.
+  MindMap.prototype.applyTheme = function (theme) {
+    const root = this.rootId();
+    if (!root) return;
+    this.change(() => {
+      this.nodes.forEach((node) => { node.color = null; });
+      this.nodes.get(root).color = theme.root;
+      this.children(root).forEach((id, i) => { this.nodes.get(id).color = theme.branches[i % theme.branches.length]; });
+    });
   };
 
   MindMap.prototype.openFontPicker = function (target) {

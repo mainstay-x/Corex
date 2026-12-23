@@ -2183,3 +2183,6 @@ html[data-env="am"] .metric::before { background: linear-gradient(var(--blue-500
   .wb-dock .wb-header .wb-name { max-width: 130px; }
   .topbar .fl-name { width: 130px; }
 }
+.mm-theme-option { align-items: center; min-width: 220px; }
+.mm-theme-chips { display: inline-flex; gap: 3px; }
+.mm-theme-chip { display: block; width: 16px; height: 16px; border-radius: 50%; }
