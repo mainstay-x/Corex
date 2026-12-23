@@ -40,10 +40,11 @@
     const copy = context.make("div", "");
     copy.append(context.make("p", "eyebrow", "Turma " + klass.name), context.make("h2", "", row.course), context.make("p", "", "Aulas de " + period(klass.start_date, klass.end_date) + ", " + daysText(today, klass.start_date)));
     const grid = context.make("div", "metric-grid");
+    const priced = row.netRevenue > 0;
     grid.append(
-      metric(context, "Pagos", row.paid + " de " + row.studentsNeeded),
+      metric(context, "Pagos", priced ? row.paid + " de " + row.studentsNeeded : String(row.paid)),
       metric(context, "Inscrições", klass.sales_open_date && klass.close_date ? period(klass.sales_open_date, klass.close_date) : "Sem data"),
-      metric(context, "Faltam vender", String(Math.max(0, row.studentsNeeded - row.paid))),
+      priced ? metric(context, "Faltam vender", String(Math.max(0, row.studentsNeeded - row.paid))) : metric(context, "Pagamento até", klass.close_date ? shortDate(klass.close_date) : "Sem data"),
     );
     card.append(copy, grid);
     return card;
@@ -114,6 +115,89 @@
     return card;
   }
 
+
+  // Leads de fora do Brasil: país informado ou DDI do telefone. Telefone sem DDI e sem país não dá para classificar.
+  const BRAZIL = ["brasil", "brazil", "br"];
+  const COUNTRY_BY_DDI = { "244": "Angola", "351": "Portugal", "51": "Peru" };
+  function origin(lead) {
+    const digits = String(lead.phone || "").replace(/\D/g, "");
+    const country = String(lead.country || "").trim();
+    const key = country.toLowerCase();
+    if (key === "ao" || key === "angola" || digits.startsWith("244")) return { kind: "exterior", label: "Angola" };
+    if (key && key !== "não informado" && !BRAZIL.includes(key)) return { kind: "exterior", label: country };
+    const ddi = ["351", "51"].find((code) => digits.startsWith(code) && digits.length >= 11);
+    if (ddi && !BRAZIL.includes(key)) return { kind: "exterior", label: COUNTRY_BY_DDI[ddi] };
+    if (digits.startsWith("55") && digits.length >= 12 && digits.length <= 13) return { kind: "brasil" };
+    if (BRAZIL.includes(key) && !digits) return { kind: "brasil" };
+    if (!digits && !key) return { kind: "indefinido", label: "Sem telefone nem país" };
+    if (key === "não informado" && !digits) return { kind: "indefinido", label: "Sem telefone nem país" };
+    if (BRAZIL.includes(key)) return { kind: "indefinido", label: "Telefone fora do padrão" };
+    return { kind: "indefinido", label: digits ? "Telefone sem DDI" : "Sem telefone" };
+  }
+
+  function contactTags(lead) {
+    const phone = Boolean(String(lead.phone || "").replace(/\D/g, ""));
+    const email = Boolean(String(lead.email || "").trim());
+    return { phone, email, text: phone && email ? "telefone e e-mail" : phone ? "só telefone" : email ? "só e-mail" : "sem contato" };
+  }
+
+  function leadLines(context, card, list, labelOf) {
+    list.forEach((lead) => {
+      const line = context.make("button", "briefing-row");
+      line.type = "button";
+      line.append(context.make("b", "", lead.name), context.make("span", "", labelOf(lead)));
+      line.addEventListener("click", () => context.navigate("lead", lead.id));
+      card.appendChild(line);
+    });
+  }
+
+  // Turma para leads de fora do Brasil: todos eles entram, não só os quentes.
+  function exteriorLeadsCard(context, leads) {
+    const sorted = (list) => list.slice().sort((a, b) => a.name.localeCompare(b.name));
+    const open = leads.filter((lead) => !lead.paid_at);
+    const exterior = sorted(open.filter((lead) => origin(lead).kind === "exterior"));
+    const unknown = sorted(open.filter((lead) => origin(lead).kind === "indefinido"));
+    const count = (test) => exterior.filter((lead) => test(contactTags(lead))).length;
+    const card = context.make("section", "surface-card briefing-block");
+    card.append(context.make("h3", "", "Leads de fora do Brasil"), context.make("p", "", exterior.length + " leads · " + count((tag) => tag.phone && tag.email) + " com telefone e e-mail · " + count((tag) => tag.email && !tag.phone) + " só e-mail · " + count((tag) => tag.phone && !tag.email) + " só telefone · " + count((tag) => !tag.phone && !tag.email) + " sem contato"));
+    leadLines(context, card, exterior, (lead) => origin(lead).label + " · " + contactTags(lead).text);
+    if (unknown.length) {
+      const sub = context.make("h3", "", "Sem como classificar");
+      sub.style.marginTop = "18px";
+      card.append(sub, context.make("p", "", unknown.length + " leads sem país e com telefone sem DDI, ou sem telefone. Não dá para saber se são do Brasil."));
+      leadLines(context, card, unknown, (lead) => origin(lead).label + " · " + contactTags(lead).text);
+    }
+    return card;
+  }
+
+  function infoCard(context, klass) {
+    const card = context.make("section", "surface-card briefing-block");
+    card.appendChild(context.make("h3", "", "Dados da turma"));
+    (klass.briefing_info || []).forEach((item) => {
+      const line = context.make("div", "briefing-row static-row");
+      const value = context.make("span", "", item.value);
+      value.style.maxWidth = "70%";
+      line.append(context.make("b", "", item.label), value);
+      card.appendChild(line);
+    });
+    return card;
+  }
+
+  let openClassId = null;
+
+  function classList(context, rows, today, redraw) {
+    const card = context.make("section", "surface-card briefing-block");
+    card.appendChild(context.make("h3", "", "Turmas abertas"));
+    rows.forEach((row) => {
+      const line = context.make("button", "briefing-row");
+      line.type = "button";
+      line.append(context.make("b", "", row.klass.name + " · " + row.course), context.make("span", "", period(row.klass.start_date, row.klass.end_date) + " · " + daysText(today, row.klass.start_date) + " · pagos " + row.paid));
+      line.addEventListener("click", () => { openClassId = row.klass.id; redraw(); });
+      card.appendChild(line);
+    });
+    return card;
+  }
+
   async function render(context) {
     const ui = window.CorexSdr;
     context.clear(context.workspace);
@@ -122,29 +206,29 @@
       const today = todayKey();
       const [leads, goalRows] = await Promise.all([ui.store.getLeads(context.api, true), window.CorexScreens.goals.getRows(context.api)]);
       const rows = goalRows.filter((row) => row.klass.start_date && (row.klass.end_date || row.klass.start_date) >= today).sort((a, b) => a.klass.start_date.localeCompare(b.klass.start_date));
-      const current = rows[0];
-      const steps = current ? await context.api.listClassActions(current.klass.id) : [];
+      const redraw = () => render(context);
+      const current = rows.find((row) => row.klass.id === openClassId);
+      if (!current) openClassId = null;
       context.clear(context.workspace);
+      if (!current) {
+        if (!rows.length) context.workspace.appendChild(context.make("div", "empty-state", "Nenhuma turma aberta."));
+        else context.workspace.appendChild(classList(context, rows, today, redraw));
+        return;
+      }
+      const steps = await context.api.listClassActions(current.klass.id);
+      context.clear(context.workspace);
+      const back = context.make("button", "button button-secondary", "Voltar às turmas");
+      back.type = "button";
+      back.style.marginBottom = "14px";
+      back.addEventListener("click", () => { openClassId = null; redraw(); });
+      context.workspace.append(back, hero(context, current, today));
       const main = context.make("div", "briefing-main");
-      if (current) {
-        context.workspace.appendChild(hero(context, current, today));
-        main.appendChild(planCard(context, steps, today));
-      } else {
-        main.appendChild(context.make("div", "empty-state", "Nenhuma turma aberta."));
-      }
+      main.appendChild(planCard(context, steps, today));
       const side = context.make("div", "");
-      if (current) side.appendChild(hotLeadsCard(context, leads, current.klass, current.course));
-      if (rows.length > 1) {
-        const others = context.make("section", "surface-card briefing-block");
-        others.style.marginTop = "18px";
-        others.appendChild(context.make("h3", "", "Outras turmas abertas"));
-        rows.slice(1).forEach((row) => {
-          const line = context.make("div", "briefing-row static-row");
-          line.append(context.make("b", "", row.klass.name + " · " + row.course), context.make("span", "", period(row.klass.start_date, row.klass.end_date) + " · pagos " + row.paid + " de " + row.studentsNeeded));
-          others.appendChild(line);
-        });
-        side.appendChild(others);
-      }
+      if (current.klass.briefing_info && current.klass.briefing_info.length) side.appendChild(infoCard(context, current.klass));
+      const leadsCard = current.klass.audience === "exterior" ? exteriorLeadsCard(context, leads) : hotLeadsCard(context, leads, current.klass, current.course);
+      leadsCard.style.marginTop = "18px";
+      side.appendChild(leadsCard);
       main.appendChild(side);
       context.workspace.appendChild(main);
     } catch (error) {
@@ -153,5 +237,5 @@
     }
   }
 
-  window.CorexScreens.briefing = Object.freeze({ render, period, stepState });
+  window.CorexScreens.briefing = Object.freeze({ render, period, stepState, origin });
 })();
