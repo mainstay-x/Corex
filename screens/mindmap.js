@@ -118,6 +118,20 @@
     };
   }
 
+  // Cor da letra do tema central: clara ou escura, conforme o fundo que aparece na tela (degradê sobre o fundo do mapa).
+  function readableOn(hex) {
+    const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const mix = (a, b, t) => a.map((v, i) => v * t + b[i] * (1 - t));
+    const lum = (c) => { const f = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]; };
+    const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const color = rgb(hex);
+    const page = [247, 249, 252];
+    const stops = [mix(color, page, 0.82), mix(mix(color, [74, 143, 216], 0.6), page, 0.82)].map(lum);
+    const light = Math.min(...stops.map((l) => contrast(1, l)));
+    const dark = Math.min(...stops.map((l) => contrast(l, lum(rgb("#0d1b2e")))));
+    return light >= 3 || light >= dark ? "#fff" : "#0d1b2e";
+  }
+
   function newNode(parentId, sortOrder, fields) {
     return Object.assign({ id: uuid(), parentId, sortOrder, side: null, text: "", note: null, color: null, bold: false, font: null, fontSize: null, collapsed: false, markers: {} }, fields || {});
   }
@@ -256,7 +270,8 @@
 
   MindMap.prototype.colorOf = function (id) {
     let node = this.nodes.get(id);
-    if (!node || !node.parentId) return ROOT_COLOR;
+    if (!node) return ROOT_COLOR;
+    if (!node.parentId) return node.color || ROOT_COLOR;
     while (node) {
       if (node.color) return node.color;
       const parent = this.nodes.get(node.parentId);
@@ -712,6 +727,8 @@
     el.classList.toggle("has-toggle", Boolean(kids.length && depth > 0));
     el.dataset.side = side;
     el.style.setProperty("--mm-color", this.colorOf(id));
+    if (depth === 0) el.style.color = readableOn(this.colorOf(id));
+    else el.style.color = "";
     el.setAttribute("aria-label", node.text || "Tópico sem texto");
     if (!(this.editing && this.editing.id === id)) parts.text.textContent = node.text;
     parts.text.classList.toggle("is-empty", !node.text);
@@ -1055,8 +1072,8 @@
       } else add(this.iconButton("＋", "Adicionar filho (Tab)", () => this.addChild(id)));
       if (!isRoot) add(this.iconButton("↧", "Adicionar irmão (Enter)", () => this.addSibling(id, 1)));
       sep();
-      if (!isRoot) {
-        const color = this.iconButton("", "Cor do ramo", () => this.openColorPicker(id));
+      {
+        const color = this.iconButton("", isRoot ? "Cor do tema central" : "Cor do ramo", () => this.openColorPicker(id));
         const dot = this.make("span", "mm-color-dot");
         dot.style.background = this.colorOf(id);
         color.appendChild(dot);
@@ -1091,10 +1108,10 @@
     const pop = this.popover;
     pop.textContent = "";
     const node = this.nodes.get(id);
-    pop.appendChild(this.make("p", "wb-popover-title", "Cor do ramo"));
+    pop.appendChild(this.make("p", "wb-popover-title", node.parentId ? "Cor do ramo" : "Cor do tema central"));
     const row = this.make("div", "mm-swatches");
     BRANCH_COLORS.concat([ROOT_COLOR]).forEach((color) => {
-      const b = this.make("button", "wb-swatch" + (node.color === color ? " active" : ""));
+      const b = this.make("button", "wb-swatch" + ((node.color || (node.parentId ? null : ROOT_COLOR)) === color ? " active" : ""));
       b.type = "button";
       b.title = color;
       b.style.background = color;
@@ -1102,10 +1119,10 @@
       row.appendChild(b);
     });
     pop.appendChild(row);
-    const auto = this.make("button", "wb-menu-item", "Usar a cor do ramo acima");
+    const auto = this.make("button", "wb-menu-item", node.parentId ? "Usar a cor do ramo acima" : "Usar a cor padrão");
     auto.type = "button";
     auto.addEventListener("click", () => { pop.hidden = true; this.change(() => { node.color = null; }); });
-    if (this.depth(id) > 1) pop.appendChild(auto);
+    if (this.depth(id) !== 1) pop.appendChild(auto);
     pop.hidden = false;
   };
 
