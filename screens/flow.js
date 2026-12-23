@@ -133,7 +133,8 @@
     this.hint = make("div", "fl-hint", this.canEdit ? "Use a barra acima para adicionar o primeiro nó." : "Este fluxo ainda está vazio.");
     this.stage.appendChild(this.hint);
     this.buildToolbar();
-    this.root.append(this.stage, this.toolbar);
+    this.root.appendChild(this.stage);
+    if (this.ctx.dockTopbar) this.ctx.dockTopbar(this.toolbar); else this.root.prepend(this.toolbar);
   };
 
   Flow.prototype.buildToolbar = function () {

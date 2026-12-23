@@ -149,6 +149,7 @@
     workspace.classList.add("wb-mode");
     const map = new MindMap({ ctx, data, boardId });
     workspace.appendChild(map.root);
+    if (ctx.dockTopbar) ctx.dockTopbar(map.dock); else map.root.prepend(map.dock);
     map.mount();
     onLeave(() => {
       map.destroy();
@@ -556,7 +557,9 @@
     exit.addEventListener("click", () => this.stopPresentation());
     this.presentExit.append(exit, make("span", "mm-present-exit-hint", "← → camadas · Home recolhe · End expande · Esc sai"));
 
-    this.root.append(header, historyPanel, this.bar, this.popover, zoomPanel, layers, this.presentExit);
+    this.dock = make("div", "wb-dock");
+    this.dock.append(header, historyPanel, layers);
+    this.root.append(this.bar, this.popover, zoomPanel, this.presentExit);
   };
 
   MindMap.prototype.mount = function () {

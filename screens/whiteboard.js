@@ -375,6 +375,7 @@
     workspace.classList.add("wb-mode");
     const board = new Board({ ctx, data, boardId, make, api, toast, navigate, currentProfile });
     workspace.appendChild(board.root);
+    if (ctx.dockTopbar) ctx.dockTopbar(board.dock); else board.root.prepend(board.dock);
     board.mount();
     onLeave(() => {
       board.destroy();
@@ -552,7 +553,9 @@
     this.popover = make("div", "wb-panel wb-popover");
     this.popover.hidden = true;
 
-    this.root.append(header, historyPanel, this.toolbar, this.toolOptions, this.moreMenu, this.fileInput, zoomPanel, this.zoomMenu, this.propsBar, this.contextMenu, this.popover);
+    this.dock = make("div", "wb-dock");
+    this.dock.append(header, historyPanel);
+    this.root.append(this.toolbar, this.toolOptions, this.moreMenu, this.fileInput, zoomPanel, this.zoomMenu, this.propsBar, this.contextMenu, this.popover);
   };
 
   Board.prototype.iconButton = function (icon, title, handler) {

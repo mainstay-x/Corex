@@ -2152,3 +2152,30 @@ html[data-env="am"] .metric::before { background: linear-gradient(var(--blue-500
 #environment-label,
 #whatsapp-cost { display: none !important; }
 .topbar .page-kicker:empty { display: none; }
+
+.topbar.has-board-bar .topbar-title,
+.topbar.has-board-bar .switch-env-top { display: none; }
+.topbar.has-board-bar { min-height: 64px; padding: 9px 18px; gap: 12px; }
+.topbar.has-board-bar .topbar-logo { padding-right: 14px; margin-right: 0; }
+.topbar.has-board-bar .topbar-actions { flex: 1; min-width: 0; margin-left: 0; }
+.wb-dock { display: flex; flex: 1; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.wb-dock .wb-panel { position: static; flex: none; max-width: none; box-shadow: none; background: rgba(255, 255, 255, 0.7); border-color: rgba(190, 205, 225, 0.8); }
+.wb-dock .wb-header { margin-right: auto; }
+.wb-dock .wb-header .wb-name { max-width: 280px; }
+.wb-dock .mm-kind { display: none; }
+.wb-dock .mm-layers { order: 3; }
+.wb-dock .wb-history { order: 4; }
+.topbar .fl-toolbar { position: static; display: flex; flex: 1; flex-wrap: wrap; min-width: 0; padding: 6px 8px; gap: 5px; box-shadow: none; background: rgba(255, 255, 255, 0.7); border-color: rgba(190, 205, 225, 0.8); }
+.workspace.wb-mode:focus { outline: none; }
+.topbar .fl-name { width: 140px; }
+.topbar .fl-btn { padding: 6px 8px; }
+.topbar .fl-sep { margin: 0 1px; }
+.topbar .fl-sync { margin-right: 4px; }
+@media (max-width: 780px) {
+  .topbar.has-board-bar { padding: 8px 12px; }
+  .wb-dock { justify-content: flex-start; }
+  .wb-dock .wb-panel { flex-wrap: wrap; max-width: 100%; }
+  .wb-dock .wb-header { margin-right: 0; }
+  .wb-dock .wb-header .wb-name { max-width: 130px; }
+  .topbar .fl-name { width: 130px; }
+}
