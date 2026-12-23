@@ -163,6 +163,31 @@
 
   let openClassId = null;
 
+  const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  const hoursText = (hours) => Number(hours) + " h";
+
+  // Linha de turma em cartão, usada no Briefing e na Agenda de cursos.
+  function classRow(context, options) {
+    const klass = options.klass;
+    const line = context.make(options.tag || "div", "class-row");
+    if (options.tag === "button") line.type = "button";
+    const date = context.make("span", "class-date");
+    date.append(context.make("b", "", klass.start_date ? klass.start_date.slice(8, 10) : "-"), context.make("span", "", klass.start_date ? MONTHS[Number(klass.start_date.slice(5, 7)) - 1] : "sem data"));
+    const copy = context.make("span", "class-copy");
+    const code = context.make("span", "class-code", klass.name);
+    if (klass.audience === "exterior") code.appendChild(context.make("em", "", "Turma especial"));
+    if (options.badge) code.appendChild(context.make("em", "is-" + options.badge[0], options.badge[1]));
+    const when = klass.start_date ? "Aulas de " + period(klass.start_date, klass.end_date) + (options.today ? " · " + daysText(options.today, klass.start_date) : "") : "Sem data de início";
+    copy.append(code, context.make("b", "", options.course), context.make("span", "", when));
+    const stats = context.make("span", "class-stats");
+    const stat = (label, value) => { const node = context.make("span", "class-stat"); node.append(context.make("b", "", value), context.make("span", "", label)); return node; };
+    if (klass.course_hours) stats.appendChild(stat("Carga horária", hoursText(klass.course_hours)));
+    (options.stats || []).forEach(([label, value]) => stats.appendChild(stat(label, value)));
+    line.append(date, copy, stats);
+    if (options.tail) line.appendChild(options.tail);
+    return line;
+  }
+
   function classList(context, rows, today, redraw) {
     const wrap = context.make("section", "class-list");
     const head = context.make("div", "class-list-head");
@@ -170,18 +195,7 @@
     wrap.appendChild(head);
     rows.forEach((row) => {
       const klass = row.klass;
-      const line = context.make("button", "class-row");
-      line.type = "button";
-      const date = context.make("span", "class-date");
-      date.append(context.make("b", "", klass.start_date.slice(8, 10)), context.make("span", "", ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][Number(klass.start_date.slice(5, 7)) - 1]));
-      const copy = context.make("span", "class-copy");
-      const code = context.make("span", "class-code", klass.name);
-      if (klass.audience === "exterior") code.appendChild(context.make("em", "", "Turma especial"));
-      copy.append(code, context.make("b", "", row.course), context.make("span", "", "Aulas de " + period(klass.start_date, klass.end_date) + " · " + daysText(today, klass.start_date)));
-      const stats = context.make("span", "class-stats");
-      const stat = (label, value) => { const node = context.make("span", "class-stat"); node.append(context.make("b", "", value), context.make("span", "", label)); return node; };
-      stats.append(stat("Pagos", String(row.paid)), stat("Inscrições até", klass.close_date ? shortDate(klass.close_date) : "-"));
-      line.append(date, copy, stats, context.make("span", "class-arrow", "›"));
+      const line = classRow(context, { klass, course: row.course, today, tag: "button", stats: [["Pagos", String(row.paid)], ["Inscrições até", klass.close_date ? shortDate(klass.close_date) : "-"]], tail: context.make("span", "class-arrow", "›") });
       line.addEventListener("click", () => { openClassId = klass.id; redraw(); });
       wrap.appendChild(line);
     });
@@ -227,5 +241,5 @@
     }
   }
 
-  window.CorexScreens.briefing = Object.freeze({ render, period, stepState, isAngolan });
+  window.CorexScreens.briefing = Object.freeze({ render, period, stepState, isAngolan, classRow });
 })();

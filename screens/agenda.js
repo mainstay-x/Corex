@@ -62,6 +62,11 @@
     ui.field(context, main, "Nome da turma", name);
     ui.field(context, main, "Status", status);
 
+    const courseHours = ui.input("class-course-hours", "number", item.course_hours ?? "", false);
+    courseHours.min = "1";
+    courseHours.step = "1";
+    ui.field(context, main, "Carga horária (horas)", courseHours);
+
     const dates = context.make("section", "form-section");
     dates.appendChild(context.make("h3", "", "Datas"));
     const salesOpen = ui.input("class-sales-open", "date", item.sales_open_date || "", false);
@@ -107,6 +112,7 @@
         course_id: course.value,
         name: name.value.trim(),
         status: status.value,
+        course_hours: courseHours.value ? Number(courseHours.value) : null,
         sales_open_date: salesOpen.value || null,
         close_date: close.value || null,
         start_date: start.value,
@@ -139,30 +145,21 @@
   }
 
   function classCard(context, data, klass, editable, reload) {
-    const ui = window.CorexSdr;
-    const card = context.make("article", "surface-card compact-card");
     const course = data.courses.find((item) => item.id === klass.course_id);
-    const badge = klass.status === "aberta" ? "badge success" : klass.status === "cancelada" ? "badge warning" : "badge neutral";
-    card.append(
-      context.make("span", badge, statusLabels[klass.status] || klass.status),
-      context.make("h3", "", klass.name),
-      context.make("p", "", course ? course.title : "Curso não encontrado"),
-      context.make("p", "", "Aulas: " + ui.formatDateOnly(klass.start_date) + (klass.end_date ? " a " + ui.formatDateOnly(klass.end_date) : "")),
-    );
-    if (klass.sales_open_date || klass.close_date) {
-      card.appendChild(context.make("small", "", "Vendas: " + ui.formatDateOnly(klass.sales_open_date) + " a " + ui.formatDateOnly(klass.close_date)));
-    }
+    const tail = context.make("span", "class-actions");
     const open = context.make("button", "table-action", "Abrir turma");
     open.type = "button";
     open.addEventListener("click", () => context.navigate("agenda", klass.id));
-    card.appendChild(open);
+    tail.appendChild(open);
     if (editable) {
       const edit = context.make("button", "table-action", "Editar");
       edit.type = "button";
       edit.addEventListener("click", () => context.openPanel("Editar turma", classForm(context, data, klass, reload)));
-      card.appendChild(edit);
+      tail.appendChild(edit);
     }
-    return card;
+    const stats = klass.sales_open_date || klass.close_date ? [["Vendas", window.CorexSdr.formatDateOnly(klass.sales_open_date) + " a " + window.CorexSdr.formatDateOnly(klass.close_date)]] : [];
+    const badge = [klass.status === "aberta" ? "success" : klass.status === "cancelada" ? "warning" : "neutral", statusLabels[klass.status] || klass.status];
+    return window.CorexScreens.briefing.classRow(context, { klass, course: course ? course.title : "Curso não encontrado", badge, stats, tail });
   }
 
   // Tela Turma (#/agenda/<id>): alunos, interessados, placar contra as metas e conclusão.
@@ -421,7 +418,7 @@
         }
         groupByMonth(visible).forEach(([key, classes]) => {
           host.appendChild(context.make("h3", "agenda-month", monthLabel(key)));
-          const list = context.make("div", "stack-list");
+          const list = context.make("div", "class-list");
           classes.forEach((klass) => list.appendChild(classCard(context, data, klass, editable, reload)));
           host.appendChild(list);
         });
