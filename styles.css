@@ -2183,3 +2183,25 @@ html[data-env="am"] .metric::before { background: linear-gradient(var(--blue-500
 .mm-theme-chip { display: block; width: 16px; height: 16px; border-radius: 50%; }
 .mm-theme-chip-plain, .mm-color-dot-plain { border: 1.5px solid #8a96a8; background: #fff; box-sizing: border-box; }
 .mm-node.mm-plain, .mm-node.mm-l1.mm-plain, .mm-node.mm-root.mm-plain { border-color: #b8c2d1; background: #fff; color: var(--ink); box-shadow: none; }
+
+/* Área de cada tela: não interfere no layout. */
+.screen-host { display: contents; }
+
+.update-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 52px;
+  transform: translateX(-50%);
+  z-index: 40;
+  padding: 11px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(12, 32, 61, 0.22);
+}
+.update-notice[hidden] { display: none; }

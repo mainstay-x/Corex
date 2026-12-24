@@ -99,6 +99,7 @@
     const body = document.createElement("tbody");
     rows.forEach(({ lead, next, why, label }) => {
       const row = document.createElement("tr");
+      row.dataset.leadId = lead.id;
       [label, lead.name, ui.stageLabels[lead.stage] || lead.stage, why].forEach((value) => { const cell = document.createElement("td"); cell.textContent = value; row.appendChild(cell); });
       const actions = document.createElement("td");
       const open = context.make("button", "table-action", "Abrir");
@@ -164,6 +165,7 @@
 
         filtered.forEach((item) => {
           const row = document.createElement("tr");
+          row.dataset.leadId = item.lead.id;
           [
             item.lead.name,
             ui.followupLabels[item.type] || item.type,

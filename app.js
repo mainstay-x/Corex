@@ -171,6 +171,9 @@
 
   function showLogin(message) {
     leaveCurrentScreen();
+    api.forgetAll();
+    warmed = false;
+    updateNotice.hidden = true;
     stopMfaTimer();
     whatsappCostCheckedAt = 0;
     state.profile = null;
@@ -223,6 +226,8 @@
 
   function showLauncher() {
     leaveCurrentScreen();
+    warmed = false;
+    updateNotice.hidden = true;
     setEnv(null);
     elements.loginView.hidden = true;
     elements.appView.hidden = true;
@@ -474,7 +479,7 @@
     setHeader("Usuários", "Administração");
     closePanel();
     await window.CorexScreens.users.render({
-      workspace: elements.workspace,
+      workspace: screenHost(),
       currentProfile: state.profile,
       api,
       make,
@@ -487,9 +492,18 @@
     });
   }
 
-  function screenContext() {
+  // Área própria de cada abertura de tela: uma resposta atrasada da tela anterior
+  // escreve na área antiga, já fora da página, e não por cima da tela atual.
+  function screenHost() {
+    clear(elements.workspace);
+    const host = make("div", "screen-host");
+    elements.workspace.appendChild(host);
+    return host;
+  }
+
+  function screenContext(ownArea) {
     return {
-      workspace: elements.workspace, currentProfile: state.profile, api, make, clear, toast,
+      workspace: ownArea === false ? elements.workspace : screenHost(), currentProfile: state.profile, api, make, clear, toast,
       openPanel, closePanel, setTopbarActions, dockTopbar, navigate,
       onLeave: (handler) => state.leaveHandlers.push(handler),
     };
@@ -506,7 +520,7 @@
     });
   }
 
-  // O consumo do mês muda pouco: consulta no máximo uma vez por minuto.
+  // O consumo do mês muda pouco: consulta no máximo a cada 5 minutos.
   let whatsappCostCheckedAt = 0;
   async function refreshWhatsappCost() {
     const visible = navigationItems().some((item) => item.id === "inbox" || item.id === "messages");
@@ -514,7 +528,7 @@
       elements.whatsappCost.hidden = true;
       return;
     }
-    if (Date.now() - whatsappCostCheckedAt < 60000) return;
+    if (Date.now() - whatsappCostCheckedAt < 300000) return;
     whatsappCostCheckedAt = Date.now();
     try {
       const summary = await api.getWhatsappSummary();
@@ -538,6 +552,16 @@
     elements.sidebarScrim.hidden = true;
     closePanel();
     setTopbarActions([]);
+    drawRoute();
+    refreshWhatsappCost();
+    elements.workspace.focus();
+    warmScreens();
+  }
+
+  function drawRoute() {
+    touched = false;
+    updateNotice.hidden = true;
+    api.startScreen();
     if (state.route === "users") renderUsers();
     else if (state.route === "am_leads") { setHeader("CRM", "A&M"); window.CorexScreens.amLeads.render(screenContext()); }
     else if (state.route === "lead") { setHeader("Ficha do lead", "CRM"); window.CorexScreens.lead.render(screenContext(), state.routeParam); }
@@ -550,17 +574,106 @@
     else if (state.route === "closing") { setHeader("Fechamento do ano", "Financeiro"); window.CorexScreens.closing.render(screenContext(), state.routeParam); }
     else if (state.route === "goals") { setHeader("Metas", "Operação SDR"); window.CorexScreens.goals.render(screenContext()); }
     else if (state.route === "inbox") { setHeader("Conversas", "WhatsApp"); window.CorexScreens.inbox.render(screenContext(), state.routeParam); }
-    else if (state.route === "boards") { setHeader("Quadros", "Whiteboard"); window.CorexScreens.whiteboard.render(screenContext(), state.routeParam); }
+    else if (state.route === "boards") { setHeader("Quadros", "Whiteboard"); openBoards(state.routeParam); }
     else if (state.route === "messages") { setHeader("Envios e custos", "WhatsApp"); window.CorexScreens.messages.render(screenContext()); }
     else renderHome();
-    refreshWhatsappCost();
-    elements.workspace.focus();
   }
+
+  // Dados novos chegaram depois de a tela abrir. Se ninguém mexeu nela, redesenha no mesmo
+  // ponto; se há filtro, texto ou painel em uso, só avisa.
+  let touched = false;
+  const updateNotice = make("button", "update-notice", "Há dados novos. Atualizar");
+  updateNotice.type = "button";
+  updateNotice.hidden = true;
+  updateNotice.addEventListener("click", redrawRoute);
+  document.body.appendChild(updateNotice);
+  ["pointerdown", "keydown", "input"].forEach((type) => {
+    elements.workspace.addEventListener(type, () => { touched = true; }, true);
+    elements.contextPanel.addEventListener(type, () => { touched = true; }, true);
+  });
+
+  function redrawRoute() {
+    if (elements.appView.hidden || !state.profile) return;
+    const top = elements.workspace.scrollTop;
+    leaveCurrentScreen();
+    closePanel();
+    drawRoute();
+    window.setTimeout(() => { elements.workspace.scrollTop = top; }, 0);
+  }
+
+  api.onDataChanged(() => {
+    if (elements.appView.hidden || state.route === "boards") return;
+    if (touched || !elements.contextPanel.hidden) updateNotice.hidden = false;
+    else redrawRoute();
+  });
+
+  // Quadros, mapas e fluxos são metade do código do site: só carregam quando usados,
+  // ou com o navegador parado depois da primeira tela.
+  const BOARD_FILES = ["flow-io", "flow", "outline", "opml", "mindmap", "whiteboard"];
+  let boardFiles = null;
+  function loadBoardFiles() {
+    if (boardFiles) return boardFiles;
+    const fonts = document.createElement("link");
+    fonts.rel = "stylesheet";
+    fonts.href = "https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&family=Patrick+Hand&family=Lora:wght@400;600;700&display=swap";
+    document.head.appendChild(fonts);
+    boardFiles = Promise.all(BOARD_FILES.map((name) => new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.async = false;
+      script.src = "screens/" + name + ".js?v=20261223-velocidade";
+      script.onload = resolve;
+      script.onerror = () => reject(new Error("Não foi possível carregar os quadros. Confira a conexão e tente de novo."));
+      document.head.appendChild(script);
+    })));
+    boardFiles.catch(() => { boardFiles = null; });
+    return boardFiles;
+  }
+
+  async function openBoards(param) {
+    if (!window.CorexScreens.whiteboard) {
+      const host = screenHost();
+      host.appendChild(make("div", "loading-state", "Abrindo os quadros..."));
+      try {
+        await loadBoardFiles();
+      } catch (error) {
+        clear(host);
+        host.appendChild(make("div", "empty-state", error.message));
+        return;
+      }
+      if (!host.isConnected) return;
+    }
+    window.CorexScreens.whiteboard.render(screenContext(false), param);
+  }
+
+  // Depois da primeira tela, adianta os dados das outras para o clique já encontrar tudo pronto.
+  const WARM_BY_ROUTE = { leads: ["leads", "catalog", "metrics"], inbox: ["inbox"], opportunities: ["leads", "catalog"], agenda: ["agenda"], payments: ["payments"], messages: ["classes"], closing: ["closing"], boards: ["boards"], am_leads: ["amLeads"] };
+  let warmed = false;
+  function warmScreens() {
+    if (warmed) return;
+    warmed = true;
+    const names = [...new Set(navigationItems().flatMap((item) => WARM_BY_ROUTE[item.id] || []))];
+    window.setTimeout(async () => {
+      if (!state.profile) return;
+      await api.warm(names);
+      if (state.profile && navigationItems().some((item) => item.id === "boards")) loadBoardFiles().catch(() => {});
+    }, 300);
+  }
+
+  // Parar o mouse sobre um lead adianta a ficha dele.
+  let hoverTimer = null;
+  elements.workspace.addEventListener("pointerover", (event) => {
+    const row = event.target.closest && event.target.closest("[data-lead-id]");
+    window.clearTimeout(hoverTimer);
+    if (row) hoverTimer = window.setTimeout(() => api.warm(["lead"], row.dataset.leadId), 80);
+  });
 
   async function loadAuthenticatedApp() {
     if (state.booting) return;
     state.booting = true;
     try {
+      // As duas consultas saem juntas; o perfil só é usado depois das verificações abaixo.
+      const profileRequest = api.getCurrentProfile();
+      profileRequest.catch(() => {});
       const status = await api.getAccessStatus();
       if (status !== "active") {
         await api.signOut();
@@ -578,7 +691,7 @@
         await showMfa();
         return;
       }
-      const profile = await api.getCurrentProfile();
+      const profile = await profileRequest;
       if (!profile) {
         await api.signOut();
         showLogin("Acesso não configurado");
@@ -591,6 +704,8 @@
       }
       state.mfa = null;
       state.profile = profile;
+      // Adianta os dados da primeira tela enquanto a pessoa escolhe o ambiente.
+      if (navigationItems().some((item) => item.id === "leads")) ["leads", "catalog", "metrics"].forEach((name) => api.warm([name]));
       showApp();
     } catch (error) {
       showLogin(error.message || "Não foi possível carregar o acesso.");

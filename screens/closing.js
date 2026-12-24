@@ -266,7 +266,7 @@
       }
       const refresh = context.make("button", "button button-secondary", "Atualizar");
       refresh.type = "button";
-      refresh.addEventListener("click", reload);
+      refresh.addEventListener("click", () => { context.api.forgetAll(); reload(); });
       actions.appendChild(refresh);
       toolbar.append(copy, actions);
 

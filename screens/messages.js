@@ -261,7 +261,7 @@
     period.addEventListener("change", () => { filters.days = period.value; loadPanel(); });
     klass.addEventListener("change", () => { filters.classId = klass.value; loadPanel(); });
     if (role) role.addEventListener("change", () => { filters.role = role.value; loadPanel(); });
-    refresh.addEventListener("click", run);
+    refresh.addEventListener("click", () => { context.api.forgetAll(); run(); });
 
     context.clear(context.workspace);
     context.workspace.append(toolbar, summaryHost, aiHost, filterBar, panelHost);

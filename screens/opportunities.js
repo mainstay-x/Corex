@@ -31,7 +31,7 @@
       );
       const refresh = context.make("button", "button button-secondary", "Atualizar");
       refresh.type = "button";
-      refresh.addEventListener("click", () => render(context));
+      refresh.addEventListener("click", () => { context.api.forgetAll(); render(context); });
       toolbar.append(copy, refresh);
 
       const counters = context.make("div", "watcher-strip");
@@ -58,6 +58,7 @@
       const body = document.createElement("tbody");
       opportunities.forEach((lead) => {
         const row = document.createElement("tr");
+        row.dataset.leadId = lead.id;
         const interest = lead.interests[0];
         const next = lead.open_followups[0];
         const values = [

@@ -107,6 +107,7 @@
     rows.forEach((row) => {
       const line = context.make("button", "briefing-row");
       line.type = "button";
+      line.dataset.leadId = row.lead.id;
       const tags = [row.interested ? "Quer " + courseName : "", row.lead.temperature || "", ui.stageLabels[row.lead.stage] || row.lead.stage].filter(Boolean).join(" · ");
       line.append(context.make("b", "", row.lead.name), context.make("span", "", tags));
       line.addEventListener("click", () => context.navigate("lead", row.lead.id));
@@ -132,6 +133,7 @@
     list.forEach((lead) => {
       const line = context.make("button", "briefing-row");
       line.type = "button";
+      line.dataset.leadId = lead.id;
       line.append(context.make("b", "", lead.name), context.make("span", "", labelOf(lead)));
       line.addEventListener("click", () => context.navigate("lead", lead.id));
       card.appendChild(line);

@@ -128,31 +128,10 @@
     return result.data;
   }
 
+  // Cada tela lê tudo em uma única chamada ao banco (migration corex_screen_snapshots).
+  // As funções são SECURITY INVOKER: o RLS continua limitando cada conta aos próprios dados.
   async function getSdrCatalog() {
-    const results = await Promise.all([
-      client.from("corex_courses").select("id, title, kind, active").eq("active", true).order("title"),
-      client.from("corex_classes").select("*").in("status", ["planejada", "aberta"]).order("start_date"),
-      client.from("corex_business_holidays").select("holiday_date, name").order("holiday_date"),
-      client.from("corex_settings").select("key, value").in("key", [
-        "conversion_rate",
-        "goal_margin_students",
-        "briefing_hour",
-        "gateway_pix_mdr",
-        "gateway_pix_fixed_fee",
-      ]),
-      client.rpc("corex_list_active_closers"),
-      client.from("corex_prices").select("course_id, pix_price, card_price, card_installments, valid_from").order("valid_from", { ascending: false }),
-      client.from("corex_tiers").select("tier, min_trainings, discount_pix, discount_3x, discount_5x"),
-    ]);
-    return {
-      courses: throwIfError(results[0], "Não foi possível carregar os cursos."),
-      classes: throwIfError(results[1], "Não foi possível carregar as turmas."),
-      holidays: throwIfError(results[2], "Não foi possível carregar os feriados."),
-      settings: throwIfError(results[3], "Não foi possível carregar as configurações."),
-      closers: throwIfError(results[4], "Não foi possível carregar os Closers."),
-      prices: throwIfError(results[5], "Não foi possível carregar os preços."),
-      tiers: throwIfError(results[6], "Não foi possível carregar os níveis."),
-    };
+    return throwIfError(await client.rpc("corex_catalog_snapshot"), "Não foi possível carregar os cursos e as turmas.");
   }
 
   function groupByLead(rows) {
@@ -165,24 +144,14 @@
     return groups;
   }
 
-  // Uma única rodada de consultas em paralelo. O RLS já limita cada tabela aos leads
-  // visíveis, então não há lista de ids na URL. A última interação vem agregada
-  // pela view corex_lead_activity (migration 012).
   async function listLeads() {
-    const [leadResult, interestResult, followupResult, activityResult, tierResult, courseResult] = await Promise.all([
-      client.from("corex_leads").select("*").order("updated_at", { ascending: false }),
-      client.from("corex_interests").select("*").order("priority"),
-      client.from("corex_followups").select("*").eq("status", "aberto").order("due_at"),
-      client.from("corex_lead_activity").select("lead_id, last_occurred_at, last_direction, has_outbound"),
-      client.from("corex_lead_tier").select("lead_id, trainings_count, tier"),
-      client.from("corex_lead_courses").select("lead_id, course_id, completed_at"),
-    ]);
-    const leads = throwIfError(leadResult, "Não foi possível carregar os leads.") || [];
-    const interests = groupByLead(throwIfError(interestResult, "Não foi possível carregar os interesses.") || []);
-    const followups = groupByLead(throwIfError(followupResult, "Não foi possível carregar os retornos.") || []);
-    const activity = new Map((throwIfError(activityResult, "Não foi possível carregar as interações.") || []).map((item) => [item.lead_id, item]));
-    const tiers = new Map((throwIfError(tierResult, "Não foi possível carregar os níveis.") || []).map((item) => [item.lead_id, item]));
-    const completedCourses = groupByLead(throwIfError(courseResult, "Não foi possível carregar os cursos feitos.") || []);
+    const data = throwIfError(await client.rpc("corex_leads_snapshot"), "Não foi possível carregar os leads.");
+    const leads = data.leads;
+    const interests = groupByLead(data.interests);
+    const followups = groupByLead(data.followups);
+    const activity = new Map(data.activity.map((item) => [item.lead_id, item]));
+    const tiers = new Map(data.tiers.map((item) => [item.lead_id, item]));
+    const completedCourses = groupByLead(data.courses);
     return leads.map((lead) => {
       const last = activity.get(lead.id);
       return {
@@ -198,28 +167,9 @@
   }
 
   async function getLead(leadId) {
-    const results = await Promise.all([
-      client.from("corex_leads").select("*").eq("id", leadId).single(),
-      client.from("corex_interests").select("*").eq("lead_id", leadId).order("priority"),
-      client.from("corex_interactions").select("*").eq("lead_id", leadId).order("occurred_at", { ascending: false }),
-      client.from("corex_followups").select("*").eq("lead_id", leadId).order("due_at", { ascending: false }),
-      client.from("corex_objections").select("*").eq("lead_id", leadId).order("created_at", { ascending: false }),
-      client.from("corex_lead_courses").select("*").eq("lead_id", leadId),
-      client.from("corex_lead_tier").select("lead_id, trainings_count, tier").eq("lead_id", leadId).maybeSingle(),
-      client.from("corex_offers").select("*").eq("lead_id", leadId).order("created_at", { ascending: false }),
-      client.from("corex_payments_manual").select("*").eq("lead_id", leadId).order("created_at", { ascending: false }),
-    ]);
-    return {
-      lead: throwIfError(results[0], "Lead não encontrado."),
-      interests: throwIfError(results[1], "Não foi possível carregar os interesses."),
-      interactions: throwIfError(results[2], "Não foi possível carregar o histórico."),
-      followups: throwIfError(results[3], "Não foi possível carregar os retornos."),
-      objections: throwIfError(results[4], "Não foi possível carregar as objeções."),
-      courses: throwIfError(results[5], "Não foi possível carregar os cursos feitos."),
-      tier: throwIfError(results[6], "Não foi possível carregar o nível.") || { tier: "normal", trainings_count: 0 },
-      offers: throwIfError(results[7], "Não foi possível carregar as ofertas."),
-      payments: throwIfError(results[8], "Não foi possível carregar os pagamentos."),
-    };
+    const data = throwIfError(await client.rpc("corex_lead_snapshot", { p_lead: leadId }), "Não foi possível carregar a ficha.");
+    if (!data.lead) throw new Error("Lead não encontrado.");
+    return { ...data, tier: data.tier || { tier: "normal", trainings_count: 0 } };
   }
 
   async function findDuplicateLead(phone, email) {
@@ -434,15 +384,7 @@
   }
 
   async function listWhatsappConversations() {
-    const conversationResult = await client.from("corex_whatsapp_conversations").select("*").order("last_at", { ascending: false }).limit(500);
-    const conversations = throwIfError(conversationResult, "Não foi possível carregar as conversas.") || [];
-    if (!conversations.length) return [];
-    const ids = conversations.map((item) => item.lead_id);
-    const leadResult = await client.from("corex_leads").select("id, name, phone, stage, owner_id, owner_role").in("id", ids);
-    const leads = throwIfError(leadResult, "Não foi possível carregar os leads das conversas.") || [];
-    return conversations
-      .map((item) => ({ ...item, lead: leads.find((lead) => lead.id === item.lead_id) || null }))
-      .filter((item) => item.lead);
+    return throwIfError(await client.rpc("corex_inbox_snapshot"), "Não foi possível carregar as conversas.") || [];
   }
 
   async function getWhatsappConversation(leadId) {
@@ -646,11 +588,112 @@
     return throwIfError(await am.from("leads").delete().eq("id", id), "Não foi possível excluir o lead.");
   }
 
+  // Memória das leituras. Vale só na aba aberta, nunca vai para o disco e é apagada ao sair.
+  // A tela abre com o que já está na memória e confere o banco em segundo plano.
+  const FRESH_MS = 20000; // até aqui não consulta de novo
+  const KEEP_MS = 600000; // depois disso espera o banco antes de mostrar
+  const memory = new Map();
+  let screenKeys = new Set();
+  let onChanged = null;
+  let warmTimer = null;
+
+  function load(key, loader) {
+    const known = memory.get(key);
+    if (known && known.pending) return known.pending;
+    const entry = known || {};
+    memory.set(key, entry);
+    entry.pending = loader()
+      .then((data) => {
+        const text = JSON.stringify(data === undefined ? null : data);
+        // Se um salvamento apagou esta entrada no meio do caminho, o resultado não fica guardado.
+        if (memory.get(key) === entry) {
+          const changed = entry.text !== undefined && entry.text !== text;
+          entry.text = text;
+          entry.at = Date.now();
+          if (changed && screenKeys.has(key) && onChanged) onChanged();
+        }
+        return text;
+      })
+      .catch((error) => {
+        if (memory.get(key) === entry && entry.text === undefined) memory.delete(key);
+        throw error;
+      })
+      .finally(() => { entry.pending = null; });
+    return entry.pending;
+  }
+
+  // Cada leitura devolve uma cópia: alterar o objeto na tela não altera a memória.
+  async function read(key, loader, freshMs) {
+    screenKeys.add(key);
+    const entry = memory.get(key);
+    const age = entry && entry.text !== undefined ? Date.now() - entry.at : Infinity;
+    if (age > KEEP_MS) return JSON.parse(await load(key, loader));
+    if (age > (freshMs || FRESH_MS)) load(key, loader).catch(() => {});
+    return JSON.parse(entry.text);
+  }
+
+  function forget(prefixes) {
+    [...memory.keys()].forEach((key) => {
+      if (!prefixes || prefixes.some((prefix) => key.startsWith(prefix))) memory.delete(key);
+    });
+  }
+
+  const LEAD_DATA = ["leads", "lead:", "metrics", "inbox", "thread:", "payments", "roster:", "closing"];
+  const CLASS_DATA = LEAD_DATA.concat(["catalog", "agenda", "classes", "actions:"]);
+
+  // Salvar apaga da memória o que pode ter mudado, mesmo se der erro no meio.
+  function saving(action, prefixes) {
+    return async (...args) => {
+      try {
+        return await action(...args);
+      } finally {
+        const hadLeads = memory.has("leads") && prefixes.includes("leads");
+        forget(prefixes);
+        if (hadLeads) {
+          window.clearTimeout(warmTimer);
+          warmTimer = window.setTimeout(() => warm(["leads", "metrics"]), 800);
+        }
+      }
+    };
+  }
+
+  const reads = {
+    leads: () => read("leads", listLeads),
+    catalog: () => read("catalog", getSdrCatalog, 300000),
+    metrics: () => read("metrics", getGoalMetrics),
+    inbox: () => read("inbox", listWhatsappConversations),
+    payments: () => read("payments", listPayments),
+    agenda: () => read("agenda", getClassAgenda),
+    closing: () => read("closing", getYearClosing),
+    classes: () => read("classes", listClasses, 300000),
+    boards: () => read("boards", listBoards),
+    amLeads: () => read("am", listAmLeads),
+    lead: (id) => read("lead:" + id, () => getLead(id)),
+  };
+
+  // Adianta leituras uma por vez, sem contar como leitura da tela aberta.
+  async function warm(names, id) {
+    for (const name of names) {
+      const before = screenKeys;
+      screenKeys = new Set(before);
+      const pending = reads[name](id);
+      screenKeys = before;
+      try { await pending; } catch (_error) { /* a própria tela mostra o erro ao abrir */ }
+    }
+  }
+
+  function subscribeWhatsappFresh(onChange) {
+    return subscribeWhatsapp((row) => {
+      forget(["inbox", "thread:", "leads", "lead:"]);
+      onChange(row);
+    });
+  }
+
   window.CorexApi = Object.freeze({
-    listAmLeads,
-    createAmLead,
-    updateAmLead,
-    deleteAmLead,
+    listAmLeads: reads.amLeads,
+    createAmLead: saving(createAmLead, ["am"]),
+    updateAmLead: saving(updateAmLead, ["am"]),
+    deleteAmLead: saving(deleteAmLead, ["am"]),
     signIn,
     signOut,
     getSession,
@@ -660,68 +703,72 @@
     listTotpFactors,
     startTotpEnrollment,
     verifyTotp,
-    listUsers: () => invokeAdmin("list"),
-    createUser: (payload) => invokeAdmin("create", payload),
-    updateUser: (payload) => invokeAdmin("update", payload),
-    resetUserPassword: (payload) => invokeAdmin("reset_password", payload),
-    resetUserMfa: (payload) => invokeAdmin("reset_mfa", payload),
-    getSdrCatalog,
-    listLeads,
-    getLead,
+    listUsers: () => read("users", () => invokeAdmin("list")),
+    createUser: saving((payload) => invokeAdmin("create", payload), ["users", "catalog"]),
+    updateUser: saving((payload) => invokeAdmin("update", payload), ["users", "catalog"]),
+    resetUserPassword: saving((payload) => invokeAdmin("reset_password", payload), ["users"]),
+    resetUserMfa: saving((payload) => invokeAdmin("reset_mfa", payload), ["users"]),
+    getSdrCatalog: reads.catalog,
+    listLeads: reads.leads,
+    getLead: reads.lead,
     findDuplicateLead,
-    createLead,
-    updateLead,
-    addInteraction,
-    addFollowups,
-    updateFollowup,
-    addObjection,
-    addCompletedCourse,
-    addInterest,
-    updateInterest,
-    getYearClosing,
-    updateYearReceipt,
-    listClassActions,
-    setClassActionDone,
-    getClassAgenda,
-    getClassRoster,
-    setLeadOutcome,
-    createClass,
-    updateClass,
-    handoffToCloser,
-    createOffer,
-    markOfferSent,
-    acceptOffer,
-    recordPaymentReceipt,
-    confirmPayment,
-    listPayments,
-    getGoalMetrics,
-    listWhatsappConversations,
-    getWhatsappConversation,
-    sendWhatsappMessage,
+    createLead: saving(createLead, LEAD_DATA),
+    updateLead: saving(updateLead, LEAD_DATA),
+    addInteraction: saving(addInteraction, LEAD_DATA),
+    addFollowups: saving(addFollowups, LEAD_DATA),
+    updateFollowup: saving(updateFollowup, LEAD_DATA),
+    addObjection: saving(addObjection, LEAD_DATA),
+    addCompletedCourse: saving(addCompletedCourse, LEAD_DATA),
+    addInterest: saving(addInterest, LEAD_DATA),
+    updateInterest: saving(updateInterest, LEAD_DATA),
+    getYearClosing: reads.closing,
+    updateYearReceipt: saving(updateYearReceipt, LEAD_DATA),
+    listClassActions: (id) => read("actions:" + id, () => listClassActions(id)),
+    setClassActionDone: saving(setClassActionDone, ["actions:"]),
+    getClassAgenda: reads.agenda,
+    getClassRoster: (id) => read("roster:" + id, () => getClassRoster(id)),
+    setLeadOutcome: saving(setLeadOutcome, LEAD_DATA),
+    createClass: saving(createClass, CLASS_DATA),
+    updateClass: saving(updateClass, CLASS_DATA),
+    handoffToCloser: saving(handoffToCloser, LEAD_DATA),
+    createOffer: saving(createOffer, LEAD_DATA),
+    markOfferSent: saving(markOfferSent, LEAD_DATA),
+    acceptOffer: saving(acceptOffer, LEAD_DATA),
+    recordPaymentReceipt: saving(recordPaymentReceipt, LEAD_DATA),
+    confirmPayment: saving(confirmPayment, LEAD_DATA),
+    listPayments: reads.payments,
+    getGoalMetrics: reads.metrics,
+    listWhatsappConversations: reads.inbox,
+    getWhatsappConversation: (id) => read("thread:" + id, () => getWhatsappConversation(id)),
+    sendWhatsappMessage: saving(sendWhatsappMessage, LEAD_DATA.concat(["wa-"])),
     getWhatsappAiState,
     setWhatsappAiState,
     getWhatsappMediaUrl,
-    getWhatsappSummary,
-    getWhatsappPanel,
-    listClasses,
-    setWhatsappLimit,
-    suggestCopilot,
-    getAiSummary,
-    setAiLimit,
-    subscribeWhatsapp,
-    listBoards,
-    createMindmap,
+    getWhatsappSummary: () => read("wa-summary", getWhatsappSummary, 300000),
+    getWhatsappPanel: (filters) => read("wa-panel:" + JSON.stringify(filters), () => getWhatsappPanel(filters)),
+    listClasses: reads.classes,
+    setWhatsappLimit: saving(setWhatsappLimit, ["wa-"]),
+    suggestCopilot: saving(suggestCopilot, ["ai-"]),
+    getAiSummary: () => read("ai-summary", getAiSummary),
+    setAiLimit: saving(setAiLimit, ["ai-"]),
+    subscribeWhatsapp: subscribeWhatsappFresh,
+    listBoards: reads.boards,
+    createMindmap: saving(createMindmap, ["boards"]),
     getMindmap,
-    saveMindmapNodes,
-    createBoard,
-    createFlow,
-    renameBoard,
-    deleteBoard,
+    saveMindmapNodes: saving(saveMindmapNodes, ["boards"]),
+    createBoard: saving(createBoard, ["boards"]),
+    createFlow: saving(createFlow, ["boards"]),
+    renameBoard: saving(renameBoard, ["boards"]),
+    deleteBoard: saving(deleteBoard, ["boards"]),
     getBoard,
-    saveBoardObjects,
+    saveBoardObjects: saving(saveBoardObjects, ["boards"]),
     saveBoardViewport,
     uploadBoardImage,
     signBoardImages,
     onAuthStateChange,
+    warm,
+    forgetAll: () => { window.clearTimeout(warmTimer); forget(); },
+    startScreen: () => { screenKeys = new Set(); },
+    onDataChanged: (callback) => { onChanged = callback; },
   });
 })();

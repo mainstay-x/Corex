@@ -175,7 +175,7 @@
         ["Nome", "Etapa", "Curso / turma", "Cursos feitos", "Fonte", "Temperatura", "Próximo retorno", "Sem contato"].forEach((label) => hr.appendChild(context.make("th", "", label)));
         head.appendChild(hr); const body = document.createElement("tbody");
         filtered.forEach((lead) => {
-          const row = document.createElement("tr"); row.className = "clickable-row"; row.tabIndex = 0;
+          const row = document.createElement("tr"); row.className = "clickable-row"; row.tabIndex = 0; row.dataset.leadId = lead.id;
           const interest = lead.interests[0]; const next = lead.open_followups[0];
           const cells = [lead.name, ui.stageLabels[lead.stage] || lead.stage, interest ? ui.courseName(catalog, interest.course_id) + " · " + ui.className(catalog, interest.class_id) : "Não definido", (lead.completed_courses || []).map((item) => ui.courseName(catalog, item.course_id)).join(", ") || "Nenhum", ui.sourceLabels[lead.source] || lead.source, lead.temperature || "Não definida", next ? ui.formatDate(next.due_at, true) : activeStages.has(lead.stage) ? "Sem próximo passo" : "Nenhum retorno", lead.last_interaction ? Math.max(0, Math.floor((Date.now() - new Date(lead.last_interaction.occurred_at)) / 86400000)) + " dias" : "Sem contato"];
           cells.forEach((value, index) => { const cell = document.createElement("td"); if (index === 6 && ((activeStages.has(lead.stage) && !next) || (next && new Date(next.due_at) < now))) cell.appendChild(context.make("span", "badge " + (next ? "warning" : "neutral"), value)); else cell.textContent = value; row.appendChild(cell); });
@@ -184,7 +184,7 @@
         table.append(head, body); shell.appendChild(table); tableHost.appendChild(shell);
       }
       function card(lead, now, activeStages) {
-        const item = context.make("article", "kanban-card"); item.tabIndex = 0; item.dataset.id = lead.id;
+        const item = context.make("article", "kanban-card"); item.tabIndex = 0; item.dataset.id = lead.id; item.dataset.leadId = lead.id;
         const interest = lead.interests[0]; const next = lead.open_followups[0];
         item.appendChild(context.make("b", "kanban-card-name", lead.name));
         item.appendChild(context.make("span", "kanban-card-course", interest ? ui.courseName(catalog, interest.course_id) + " · " + ui.className(catalog, interest.class_id) : "Curso não definido"));

@@ -54,7 +54,7 @@
       );
       const refresh = context.make("button", "button button-secondary", "Atualizar");
       refresh.type = "button";
-      refresh.addEventListener("click", () => render(context));
+      refresh.addEventListener("click", () => { context.api.forgetAll(); render(context); });
       toolbar.append(copy, refresh);
 
       const shell = context.make("div", "table-shell");

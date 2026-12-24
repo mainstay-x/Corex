@@ -42,22 +42,11 @@
   };
 
   const store = {
-    catalog: null,
-    leads: null,
-    async getCatalog(api, force) {
-      if (!this.catalog || force) this.catalog = await api.getSdrCatalog();
-      return this.catalog;
-    },
-    async getLeads(api, force) {
-      if (!this.leads || force) this.leads = await api.listLeads();
-      return this.leads;
-    },
-    invalidateLeads() {
-      this.leads = null;
-    },
-    invalidateCatalog() {
-      this.catalog = null;
-    },
+    // A memória fica em api.js, que também descarta o que mudou depois de cada salvamento.
+    getCatalog: (api) => api.getSdrCatalog(),
+    getLeads: (api) => api.listLeads(),
+    invalidateLeads() {},
+    invalidateCatalog() {},
   };
 
   function formatDate(value, withTime) {
