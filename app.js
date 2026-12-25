@@ -336,7 +336,7 @@
     if (sdrAccess) items.push({ id: "goals", label: "Metas" });
     if (profile && (profile.role === "founder" || profile.is_admin)) items.push({ id: "closing", label: "Fechamento" });
     if (!items.length) items.push({ id: "home", label: "Início" });
-    if (profile && (profile.role === "founder" || profile.is_admin)) items.push({ id: "notes", label: "Notas" });
+    if (profile && (profile.role === "founder" || profile.is_admin)) items.push({ id: "gm_entries", label: "Lançamentos" }, { id: "notes", label: "Notas" });
     if (profile) items.push({ id: "boards", label: "Quadros" });
     if (canManageUsers(state.profile)) items.push({ id: "users", label: "Usuários" });
     return items;
@@ -348,7 +348,7 @@
     { label: "Vendas", ids: ["briefing", "leads", "am_leads", "opportunities", "followups", "goals"] },
     { label: "WhatsApp", ids: ["inbox", "messages"] },
     { label: "Cursos e financeiro", ids: ["agenda", "payments", "closing"] },
-    { label: "Tools", ids: ["notes", "boards"] },
+    { label: "Tools", ids: ["gm_entries", "notes", "boards"] },
     { label: "Administração", ids: ["users"] },
   ];
   const NAV_ICONS = {
@@ -365,6 +365,7 @@
     payments: "M3 6h18v12H3zM3 10h18M6.5 14.5h4",
     closing: "M12 3.5v17M16.5 7.5c-.8-1.3-2.4-2-4.5-2-2.6 0-4.3 1.2-4.3 3 0 4.200 9 2 9 6.500 0 2-1.900 3.300-4.700 3.300-2.400 0-4.200-.9-5-2.500",
     notes: "M6 3.5h9l4 4V20.5H6zM15 3.5v4h4M9 12h7M9 16h5",
+    gm_entries: "M5 4h14v16H5zM8 12l3 3 5-6",
     boards: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
     users: "M9 5a3.500 3.500 0 1 1 0 7 3.500 3.500 0 0 1 0-7zM3 19.500c.5-3.300 2.800-5 6-5s5.500 1.700 6 5M16 5.500a3 3 0 0 1 0 6M17.500 14.800c2 .6 3.200 2.200 3.500 4.700",
   };
@@ -576,6 +577,7 @@
     else if (state.route === "closing") { setHeader("Fechamento do ano", "Financeiro"); window.CorexScreens.closing.render(screenContext(), state.routeParam); }
     else if (state.route === "goals") { setHeader("Metas", "Operação SDR"); window.CorexScreens.goals.render(screenContext()); }
     else if (state.route === "inbox") { setHeader("Conversas", "WhatsApp"); window.CorexScreens.inbox.render(screenContext(), state.routeParam); }
+    else if (state.route === "gm_entries") { setHeader("Lançamentos", "GMSync"); window.CorexScreens.gmEntries.render(screenContext()); }
     else if (state.route === "notes") { setHeader("Notas", "Tools"); window.CorexScreens.notes.render(screenContext()); }
     else if (state.route === "boards") { setHeader("Quadros", "Whiteboard"); openBoards(state.routeParam); }
     else if (state.route === "messages") { setHeader("Envios e custos", "WhatsApp"); window.CorexScreens.messages.render(screenContext()); }

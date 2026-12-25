@@ -591,6 +591,12 @@
     return throwIfError(result, "Não foi possível abrir o áudio.").signedUrl;
   }
 
+  const gmEntries = (action, ids) => invokeFunction("corex-gmsync", { action, ids }, "Não foi possível falar com o GMSync.");
+
+  async function listGmPending() {
+    return (await gmEntries("pendentes")).lancamentos || [];
+  }
+
   // CRM do ambiente A&M: schema "am" do mesmo projeto, com a mesma sessão de login.
   const am = client.schema("am");
 
@@ -776,6 +782,9 @@
     setAiLimit: saving(setAiLimit, ["ai-"]),
     subscribeWhatsapp: subscribeWhatsappFresh,
     listNotes: reads.notes,
+    listGmPending,
+    approveGmEntries: (ids) => gmEntries("aprovar", ids),
+    rejectGmEntries: (ids) => gmEntries("reprovar", ids),
     updateNote: saving(updateNote, ["notes"]),
     deleteNote: saving(deleteNote, ["notes"]),
     getNoteAudioUrl,

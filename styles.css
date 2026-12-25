@@ -2218,3 +2218,5 @@ html[data-env="am"] .metric::before { background: linear-gradient(var(--blue-500
 .note-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 .note-actions audio { width: 100%; }
 @media (max-width: 640px) { .note-filter { grid-template-columns: 1fr; } }
+.gm-pending-list { margin-top: 18px; }
+.note-actions a.table-action { display: inline-flex; align-items: center; text-decoration: none; }
