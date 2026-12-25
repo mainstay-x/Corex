@@ -1765,6 +1765,36 @@ html[data-env="am"] .profile-avatar { border-color: var(--line); background: lin
 .mm-present-exit-hint { padding: 4px 10px; border-radius: 8px; background: rgba(13, 27, 46, 0.78); color: #fff; font: 500 11px "DM Sans", sans-serif; }
 .mm-app.is-presenting .mm-stage { cursor: grab; }
 
+/* Modo gravação do mapa mental: câmera, véu e mapa por cima */
+.mm-rec-camera { --mm-rec-fade: 0.6; position: absolute; inset: 0; background: #0d1b2e; }
+.mm-rec-video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.mm-app.is-rec-mirror .mm-rec-video { transform: scaleX(-1); }
+.mm-rec-veil { position: absolute; inset: 0; background: #fff; opacity: var(--mm-rec-fade); transition: opacity 300ms ease, background-color 300ms ease; }
+.mm-app.is-rec-white .mm-rec-veil { background: #0a1220; }
+.mm-app.is-rec-clear .mm-rec-veil { opacity: 0; }
+.mm-app.is-recording .mm-stage { background: none; transition: opacity 300ms ease; }
+.mm-app.is-rec-clear .mm-stage { opacity: 0; pointer-events: none; }
+.mm-app.is-recording .mm-present-exit { display: none; }
+.mm-app.is-rec-idle, .mm-app.is-rec-idle .mm-stage, .mm-app.is-rec-idle .mm-node { cursor: none; }
+.mm-app.is-rec-idle .mm-node .mm-toggle.is-open { opacity: 0; }
+.mm-app.is-recording .mm-node.is-selected { box-shadow: none; }
+.mm-app.is-rec-white .mm-links path { stroke: #fff; }
+.mm-app.is-rec-white .mm-nodes .mm-node { border-color: #fff; background: rgba(10, 18, 32, 0.45); color: #fff !important; box-shadow: none; }
+.mm-app.is-rec-white .mm-nodes .mm-node.mm-root { background: #fff; color: #0d1b2e !important; }
+.mm-app.is-rec-white .mm-toggle { border-color: #fff; color: #0d1b2e; }
+.mm-app.is-rec-white .mm-markers { filter: grayscale(1); }
+.mm-rec-panel { position: absolute; left: 16px; bottom: 16px; z-index: 7; display: flex; flex-direction: column; gap: 10px; width: 330px; max-width: calc(100% - 32px); box-sizing: border-box; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: 500 13px/1.4 "DM Sans", sans-serif; box-shadow: 0 8px 28px rgba(13, 27, 46, 0.25); }
+.mm-rec-panel[hidden], .mm-rec-camera[hidden] { display: none; }
+.mm-rec-panel .mm-rec-field { margin: 0; display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 8px; }
+.mm-rec-panel .mm-rec-select { width: 100%; min-width: 0; min-height: 0; height: auto; margin: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; }
+.mm-rec-panel .mm-rec-range { width: 100%; min-height: 0; height: 20px; margin: 0; padding: 0; accent-color: var(--blue-600); }
+.mm-rec-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.mm-rec-button { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font: 600 12px "DM Sans", sans-serif; cursor: pointer; }
+.mm-rec-button:hover { border-color: var(--blue-600); color: var(--blue-700); }
+.mm-app:fullscreen .mm-rec-button-full { display: none; }
+.mm-rec-hint { color: var(--muted); font-size: 11px; }
+.mm-rec-error { color: var(--danger); font-size: 12px; font-weight: 600; }
+
 /* Fechamento do ano */
 .closing-hero { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 3fr); align-items: center; gap: 22px; }
 .closing-total strong { color: var(--navy-950); font: 700 34px/1.1 "Manrope", sans-serif; letter-spacing: -0.03em; }

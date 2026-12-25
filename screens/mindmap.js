@@ -174,6 +174,19 @@
     return Object.assign({ id: uuid(), parentId, sortOrder, side: null, text: "", note: null, color: null, bold: false, font: null, fontSize: null, collapsed: false, markers: {} }, fields || {});
   }
 
+  const RECORDING_KEY = "corex-mindmap-gravacao";
+
+  function readRecordingPrefs() {
+    try { return JSON.parse(window.localStorage.getItem(RECORDING_KEY) || "null") || {}; } catch (_e) { return {}; }
+  }
+
+  function cameraError(error) {
+    if (error.name === "NotAllowedError") return "O navegador bloqueou a câmera. Libere a câmera para o COREX no cadeado ao lado do endereço.";
+    if (error.name === "NotFoundError" || error.name === "OverconstrainedError") return "Nenhuma câmera encontrada.";
+    if (error.name === "NotReadableError" || error.name === "AbortError") return "A câmera está em uso por outro programa. No OBS, tire a câmera da cena e grave só a tela.";
+    return "Não foi possível abrir a câmera.";
+  }
+
   // Texto colado na lista ou num quadro livre: os tópicos entram no mapa novo ao abrir.
   const queuedOutlines = new Map();
 
@@ -570,6 +583,9 @@
     const presentButton = this.iconButton("Apresentar", "Apresentar o mapa em tela cheia, sem os controles", () => this.startPresentation());
     presentButton.classList.add("mm-text-button");
     header.appendChild(presentButton);
+    const recordButton = this.iconButton("Gravar", "Modo gravação: a câmera em tela cheia com o mapa por cima", () => this.startRecording());
+    recordButton.classList.add("mm-text-button");
+    header.appendChild(recordButton);
     const exportButton = this.iconButton("Exportar", "Exportar o mapa como OPML", () => this.exportOpml());
     exportButton.classList.add("mm-text-button");
     header.appendChild(exportButton);
@@ -621,7 +637,8 @@
 
     this.dock = make("div", "wb-dock");
     this.dock.append(header, historyPanel, layers);
-    this.root.append(this.bar, this.popover, zoomPanel, this.presentExit);
+    this.buildRecording();
+    this.root.append(this.bar, this.popover, zoomPanel, this.presentExit, this.recPanel);
   };
 
   MindMap.prototype.mount = function () {
@@ -674,6 +691,7 @@
 
   MindMap.prototype.destroy = function () {
     if (this.presenting) this.stopPresentation();
+    this.stopCamera();
     this.finishEditing();
     this.listeners.splice(0).forEach((off) => off());
     window.clearTimeout(this.viewTimer);
@@ -1017,7 +1035,7 @@
     this.pos.forEach((p) => { x1 = Math.min(x1, p.x); y1 = Math.min(y1, p.y); x2 = Math.max(x2, p.x + p.w); y2 = Math.max(y2, p.y + p.h); });
     const rect = this.stage.getBoundingClientRect();
     const pad = 80;
-    this.view.zoom = clamp(Math.min((rect.width - pad * 2) / Math.max(x2 - x1, 1), (rect.height - pad * 2) / Math.max(y2 - y1, 1)), MIN_ZOOM, 1);
+    this.view.zoom = clamp(Math.min((rect.width - pad * 2) / Math.max(x2 - x1, 1), (rect.height - pad * 2) / Math.max(y2 - y1, 1)), MIN_ZOOM, this.recording ? 2 : 1);
     this.centerOn((x1 + x2) / 2, (y1 + y2) / 2);
   };
 
@@ -1713,6 +1731,7 @@
     this.presenting = false;
     window.clearTimeout(this.presentExitTimer);
     this.root.classList.remove("is-presenting", "show-exit");
+    if (this.recording) this.endRecording();
     this.presentExit.hidden = true;
     const state = this.presentState;
     this.presentState = null;
@@ -1732,9 +1751,225 @@
 
   MindMap.prototype.showPresentExit = function () {
     if (!this.presenting) return;
+    if (this.recording) { this.wakeCursor(); return; }
     this.root.classList.add("show-exit");
     window.clearTimeout(this.presentExitTimer);
     this.presentExitTimer = window.setTimeout(() => this.root.classList.remove("show-exit"), 2500);
+  };
+
+  // Modo gravação: a apresentação do mapa sobre a câmera ao vivo. Nada é gravado nem enviado
+  // pelo COREX; o programa de gravação (OBS) captura a tela.
+
+  MindMap.prototype.buildRecording = function () {
+    const make = this.make;
+    this.recPrefs = Object.assign({ fade: 60, white: false, mirror: false, camera: "" }, readRecordingPrefs());
+    this.recCamera = make("div", "mm-rec-camera");
+    this.recCamera.hidden = true;
+    this.recVideo = make("video", "mm-rec-video");
+    this.recVideo.muted = true;
+    this.recVideo.autoplay = true;
+    this.recVideo.playsInline = true;
+    this.recCamera.append(this.recVideo, make("div", "mm-rec-veil"));
+    this.root.prepend(this.recCamera);
+
+    this.recPanel = make("div", "mm-rec-panel");
+    this.recPanel.hidden = true;
+    const field = (label, control) => {
+      const row = make("label", "mm-rec-field");
+      row.append(make("span", "", label), control);
+      return row;
+    };
+    const button = (label, handler) => {
+      const el = make("button", "mm-rec-button", label);
+      el.type = "button";
+      el.addEventListener("click", () => { handler(); this.stage.focus({ preventScroll: true }); });
+      return el;
+    };
+    this.recSelect = make("select", "mm-rec-select");
+    this.recSelect.addEventListener("change", () => { this.switchCamera(this.recSelect.value); this.stage.focus({ preventScroll: true }); });
+    this.recFade = make("input", "mm-rec-range");
+    this.recFade.type = "range";
+    this.recFade.min = "0";
+    this.recFade.max = "95";
+    this.recFade.step = "5";
+    this.recFade.addEventListener("input", () => this.setRecording({ fade: Number(this.recFade.value) }));
+    this.recFade.addEventListener("change", () => this.stage.focus({ preventScroll: true }));
+    this.recMapButton = button("", () => this.toggleRecordingMap());
+    this.recColorButton = button("", () => this.setRecording({ white: !this.recPrefs.white }));
+    this.recMirrorButton = button("", () => this.setRecording({ mirror: !this.recPrefs.mirror }));
+    this.recFullButton = button("Tela cheia", () => this.enterFullscreen());
+    this.recFullButton.classList.add("mm-rec-button-full");
+    const hide = button("Esconder controles (C)", () => { this.recPanel.hidden = true; });
+    const exit = button("Sair (Esc)", () => this.stopPresentation());
+    const actions = make("div", "mm-rec-actions");
+    actions.append(this.recMapButton, this.recColorButton, this.recMirrorButton, this.recFullButton, hide, exit);
+    this.recPanel.append(
+      make("strong", "", "Modo gravação"),
+      field("Câmera", this.recSelect),
+      field("Esmaecer", this.recFade),
+      actions,
+      make("span", "mm-rec-hint", "M mapa · B colorido ou branco · ↑ ↓ esmaecer · ← → camadas · F enquadra · C controles · Esc sai")
+    );
+  };
+
+  MindMap.prototype.startRecording = async function () {
+    if (this.presenting || this.recStarting) return;
+    this.recStarting = true;
+    try {
+      const opened = await this.openCamera(this.recPrefs.camera);
+      if (!opened) return;
+      this.recording = true;
+      this.recMapHidden = false;
+      this.recCamera.hidden = false;
+      this.recPanel.hidden = false;
+      this.root.classList.add("is-recording");
+      this.setRecording({});
+      this.startPresentation();
+      this.listCameras();
+      this.wakeCursor();
+    } finally {
+      this.recStarting = false;
+    }
+  };
+
+  MindMap.prototype.endRecording = function () {
+    this.recording = false;
+    window.clearTimeout(this.recCursorTimer);
+    this.root.classList.remove("is-recording", "is-rec-white", "is-rec-clear", "is-rec-mirror", "is-rec-idle");
+    this.recCamera.hidden = true;
+    this.recPanel.hidden = true;
+    this.stopCamera();
+  };
+
+  // Abre a câmera pedida; a atual só é desligada depois que a nova responde.
+  MindMap.prototype.openCamera = async function (deviceId) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      this.ctx.toast("Este navegador não dá acesso à câmera.", "error");
+      return false;
+    }
+    const video = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+    const ask = (id) => navigator.mediaDevices.getUserMedia({ audio: false, video: id ? Object.assign({ deviceId: { exact: id } }, video) : video });
+    const request = this.recRequest = (this.recRequest || 0) + 1;
+    let stream;
+    try {
+      stream = await ask(deviceId).catch((error) => {
+        if (deviceId && !this.recording && (error.name === "OverconstrainedError" || error.name === "NotFoundError")) return ask("");
+        throw error;
+      });
+    } catch (error) {
+      if (request === this.recRequest && this.root.isConnected) this.recordingMessage(cameraError(error));
+      return false;
+    }
+    if (request !== this.recRequest || !this.root.isConnected) {
+      stream.getTracks().forEach((track) => track.stop());
+      return false;
+    }
+    const previous = this.recStream;
+    this.recStream = stream;
+    this.recVideo.srcObject = stream;
+    this.recVideo.play().catch(() => {});
+    if (previous) previous.getTracks().forEach((track) => track.stop());
+    stream.getVideoTracks()[0].addEventListener("ended", () => {
+      if (this.recStream === stream) this.recordingMessage("A câmera foi desligada. Escolha a câmera de novo nos controles.");
+    });
+    return true;
+  };
+
+  MindMap.prototype.stopCamera = function () {
+    this.recRequest = (this.recRequest || 0) + 1;
+    if (!this.recStream) return;
+    this.recStream.getTracks().forEach((track) => track.stop());
+    this.recStream = null;
+    this.recVideo.srcObject = null;
+  };
+
+  // Em tela cheia o aviso comum do COREX fica atrás do mapa: a mensagem vai para os controles.
+  MindMap.prototype.recordingMessage = function (text) {
+    if (!this.recording) { this.ctx.toast(text, "error"); return; }
+    this.recPanel.hidden = false;
+    const old = this.recPanel.querySelector(".mm-rec-error");
+    if (old) old.remove();
+    if (!text) return;
+    const box = this.make("span", "mm-rec-error", text);
+    box.setAttribute("role", "alert");
+    this.recPanel.appendChild(box);
+  };
+
+  MindMap.prototype.listCameras = async function () {
+    const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+    if (!this.recording) return;
+    this.recSelect.textContent = "";
+    devices.filter((device) => device.kind === "videoinput").forEach((device, index) => {
+      const option = this.make("option", "", device.label || "Câmera " + (index + 1));
+      option.value = device.deviceId;
+      this.recSelect.appendChild(option);
+    });
+    this.markCamera();
+  };
+
+  MindMap.prototype.markCamera = function () {
+    const track = this.recStream && this.recStream.getVideoTracks()[0];
+    const id = track && track.getSettings().deviceId;
+    if (id) this.recSelect.value = id;
+  };
+
+  MindMap.prototype.switchCamera = async function (deviceId) {
+    const opened = await this.openCamera(deviceId);
+    if (!this.recording) return;
+    if (opened) {
+      this.setRecording({ camera: deviceId });
+      const old = this.recPanel.querySelector(".mm-rec-error");
+      if (old) old.remove();
+    }
+    this.markCamera();
+  };
+
+  MindMap.prototype.setRecording = function (changes) {
+    const prefs = Object.assign(this.recPrefs, changes);
+    prefs.fade = clamp(Number(prefs.fade) || 0, 0, 95);
+    this.root.classList.toggle("is-rec-white", prefs.white);
+    this.root.classList.toggle("is-rec-mirror", prefs.mirror);
+    this.root.classList.toggle("is-rec-clear", Boolean(this.recMapHidden));
+    this.recCamera.style.setProperty("--mm-rec-fade", String(prefs.fade / 100));
+    this.recFade.value = String(prefs.fade);
+    this.recMapButton.textContent = this.recMapHidden ? "Mostrar mapa (M)" : "Esconder mapa (M)";
+    this.recColorButton.textContent = prefs.white ? "Mapa colorido (B)" : "Mapa branco (B)";
+    this.recMirrorButton.textContent = prefs.mirror ? "Não espelhar" : "Espelhar";
+    try { window.localStorage.setItem(RECORDING_KEY, JSON.stringify(prefs)); } catch (_e) { /* sem armazenamento local */ }
+  };
+
+  MindMap.prototype.toggleRecordingMap = function () {
+    this.recMapHidden = !this.recMapHidden;
+    this.setRecording({});
+  };
+
+  MindMap.prototype.enterFullscreen = function () {
+    if (this.root.requestFullscreen && !document.fullscreenElement) this.root.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+  };
+
+  MindMap.prototype.wakeCursor = function () {
+    this.root.classList.remove("is-rec-idle");
+    window.clearTimeout(this.recCursorTimer);
+    this.recCursorTimer = window.setTimeout(() => { if (this.recording) this.root.classList.add("is-rec-idle"); }, 2000);
+  };
+
+  // Devolve true quando a tecla é do modo gravação; as demais seguem para a apresentação.
+  MindMap.prototype.onRecordingKey = function (e) {
+    if (e.key === "Escape") return false;
+    if (e.ctrlKey || e.metaKey || e.altKey) return true;
+    if (this.recPanel.contains(e.target)) return true;
+    const key = e.key.toLowerCase();
+    const actions = {
+      m: () => this.toggleRecordingMap(),
+      b: () => this.setRecording({ white: !this.recPrefs.white }),
+      c: () => { this.recPanel.hidden = !this.recPanel.hidden; },
+      arrowup: () => this.setRecording({ fade: this.recPrefs.fade + 5 }),
+      arrowdown: () => this.setRecording({ fade: this.recPrefs.fade - 5 }),
+    };
+    if (!actions[key]) return false;
+    e.preventDefault();
+    if (!e.repeat || key.startsWith("arrow")) actions[key]();
+    return true;
   };
 
   // OPML
@@ -1806,6 +2041,7 @@
   MindMap.prototype.onKeyDown = function (e) {
     if (this.presenting && this.root.isConnected) {
       const key = e.key;
+      if (this.recording && this.onRecordingKey(e)) return;
       if (key === "Escape") { e.preventDefault(); this.stopPresentation(); }
       else if (key === "ArrowRight" || key === "PageDown") { e.preventDefault(); this.setLayer(this.visibleLayer() + 1); }
       else if (key === "ArrowLeft" || key === "PageUp") { e.preventDefault(); this.setLayer(this.visibleLayer() - 1); }
