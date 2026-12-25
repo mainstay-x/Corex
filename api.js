@@ -569,6 +569,28 @@
     return client.auth.onAuthStateChange(callback);
   }
 
+  async function listNotes() {
+    return throwIfError(await client.from("corex_notes")
+      .select("id, title, body, topic, transcript, audio_path, created_at, updated_at, lead:corex_leads(id, name), board:corex_boards(id, name)")
+      .order("updated_at", { ascending: false }).limit(500), "Não foi possível carregar as notas.") || [];
+  }
+
+  async function updateNote(id, changes) {
+    return throwIfError(await client.from("corex_notes").update({ ...changes, updated_at: new Date().toISOString() }).eq("id", id).select("id").single(), "Não foi possível salvar a nota.");
+  }
+
+  async function deleteNote(note) {
+    throwIfError(await client.from("corex_notes").delete().eq("id", note.id).select("id").single(), "Não foi possível excluir a nota.");
+    if (!note.audio_path) return;
+    const others = throwIfError(await client.from("corex_notes").select("id").eq("audio_path", note.audio_path).limit(1), "A nota foi excluída, mas não o áudio.");
+    if (!others.length) throwIfError(await client.storage.from("corex-note-audio").remove([note.audio_path]), "A nota foi excluída, mas não o áudio.");
+  }
+
+  async function getNoteAudioUrl(path) {
+    const result = await client.storage.from("corex-note-audio").createSignedUrl(path, 3600);
+    return throwIfError(result, "Não foi possível abrir o áudio.").signedUrl;
+  }
+
   // CRM do ambiente A&M: schema "am" do mesmo projeto, com a mesma sessão de login.
   const am = client.schema("am");
 
@@ -667,6 +689,7 @@
     closing: () => read("closing", getYearClosing),
     classes: () => read("classes", listClasses, 300000),
     boards: () => read("boards", listBoards),
+    notes: () => read("notes", listNotes),
     amLeads: () => read("am", listAmLeads),
     lead: (id) => read("lead:" + id, () => getLead(id)),
   };
@@ -752,6 +775,10 @@
     getAiSummary: () => read("ai-summary", getAiSummary),
     setAiLimit: saving(setAiLimit, ["ai-"]),
     subscribeWhatsapp: subscribeWhatsappFresh,
+    listNotes: reads.notes,
+    updateNote: saving(updateNote, ["notes"]),
+    deleteNote: saving(deleteNote, ["notes"]),
+    getNoteAudioUrl,
     listBoards: reads.boards,
     createMindmap: saving(createMindmap, ["boards"]),
     getMindmap,
