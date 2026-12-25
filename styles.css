@@ -1584,7 +1584,7 @@ textarea:focus {
 
 /* Logo do COREX (assets/). A versão clara vai nos fundos escuros; a escura no login do celular. */
 .brand-logo { display: block; width: auto; max-width: 100%; }
-.brand-logo-login { position: relative; z-index: 1; align-self: flex-start; height: 96px; }
+.brand-logo-login { position: relative; z-index: 1; align-self: flex-start; height: 128px; margin: -24px 0 0 -24px; }
 .brand-logo-mobile { height: 48px; }
 .mobile-brand.brand-logo-mobile { display: none; }
 .brand-logo-sidebar { height: 36px; }
