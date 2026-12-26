@@ -2249,3 +2249,15 @@ html[data-env="am"] .metric::before { background: linear-gradient(var(--blue-500
 .note-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 .note-actions audio { width: 100%; }
 @media (max-width: 640px) { .note-filter { grid-template-columns: 1fr; } }
+
+/* Barra superior flutuante, no mesmo formato da do GMSync. */
+@media (min-width: 781px) {
+  .workspace-frame { background: linear-gradient(115deg, #dbe9f8 0%, #f6f9fd 45%, #e3edf8 100%); }
+  html[data-env="am"] .workspace-frame { background: linear-gradient(115deg, #e9e5da 0%, #f8f7f3 45%, #ece9e0 100%); }
+  .workspace-frame .workspace-layout { background: transparent; }
+  .topbar,
+  .topbar.has-board-bar { min-height: 64px; margin: 16px 16px 0; padding: 0 14px 0 24px; border: 1px solid rgba(255, 255, 255, 0.75); border-radius: 18px; background: rgba(255, 255, 255, 0.55); backdrop-filter: blur(28px) saturate(115%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 12px 32px rgba(20, 45, 80, 0.12); }
+  .topbar.has-board-bar { padding: 9px 14px; }
+  .topbar .page-kicker { margin: 0 0 1px; color: #4f5b6b; font-size: 9px; font-weight: 800; letter-spacing: 1.7px; text-transform: uppercase; }
+  .topbar h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.5px; }
+}
