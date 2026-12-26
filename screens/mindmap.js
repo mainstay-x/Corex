@@ -972,7 +972,7 @@
         d: "M" + sx + " " + sy + " C" + (sx + dx) + " " + sy + " " + (ex - dx) + " " + ey + " " + ex + " " + ey,
         fill: "none",
         stroke: this.shownColor(id),
-        "stroke-width": depth === 1 ? 3 : depth === 2 ? 2 : 1.5,
+        "stroke-width": depth === 1 ? 2 : depth === 2 ? 1.5 : 1,
         "stroke-linecap": "round",
       });
       this.links.appendChild(path);
