@@ -607,7 +607,27 @@
   }
 
   async function deleteAmLead(id) {
-    return throwIfError(await am.from("leads").delete().eq("id", id), "Não foi possível excluir o lead.");
+    const result = await am.from("leads").delete().eq("id", id);
+    if (result.error && result.error.code === "23503") throw new Error("Este lead tem venda registrada e não pode ser excluído.");
+    return throwIfError(result, "Não foi possível excluir o lead.");
+  }
+
+  async function listAmOwners() {
+    return throwIfError(await am.from("donos").select("*").order("nome"), "Não foi possível carregar os donos de leads.") || [];
+  }
+
+  async function saveAmOwner(id, payload) {
+    const query = id ? am.from("donos").update(payload).eq("id", id) : am.from("donos").insert(payload);
+    return throwIfError(await query.select("*").single(), "Não foi possível salvar o cadastro.");
+  }
+
+  async function listAmSales() {
+    return throwIfError(await am.from("vendas").select("*").order("data_venda"), "Não foi possível carregar as vendas.") || [];
+  }
+
+  async function saveAmSale(id, payload) {
+    const query = id ? am.from("vendas").update(payload).eq("id", id) : am.from("vendas").insert(payload);
+    return throwIfError(await query.select("*").single(), "Não foi possível salvar a venda.");
   }
 
   // Memória das leituras. Vale só na aba aberta, nunca vai para o disco e é apagada ao sair.
@@ -691,6 +711,8 @@
     boards: () => read("boards", listBoards),
     notes: () => read("notes", listNotes),
     amLeads: () => read("am", listAmLeads),
+    amOwners: () => read("am-donos", listAmOwners),
+    amSales: () => read("am-vendas", listAmSales),
     lead: (id) => read("lead:" + id, () => getLead(id)),
   };
 
@@ -717,6 +739,10 @@
     createAmLead: saving(createAmLead, ["am"]),
     updateAmLead: saving(updateAmLead, ["am"]),
     deleteAmLead: saving(deleteAmLead, ["am"]),
+    listAmOwners: reads.amOwners,
+    saveAmOwner: saving(saveAmOwner, ["am"]),
+    listAmSales: reads.amSales,
+    saveAmSale: saving(saveAmSale, ["am"]),
     signIn,
     signOut,
     getSession,

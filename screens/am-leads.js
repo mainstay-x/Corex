@@ -30,7 +30,63 @@
     return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }).format(date);
   }
 
-  function leadForm(context, lead, onSaved) {
+  const isAdmin = (context) => Boolean(context.currentProfile && (context.currentProfile.role === "founder" || context.currentProfile.is_admin));
+  const CAPTACAO = [{ value: "proprio", label: "Captado pelo SDR" }, { value: "repassado", label: "Repassado pela A&M" }];
+  const ownerOptions = (owners) => owners.map((owner) => ({ value: owner.id, label: owner.nome + (owner.tipo === "sdr" ? " · SDR" : " · Parceiro") }));
+
+  const ownerName = (owners, id) => (owners.find((owner) => owner.id === id) || {}).nome || "";
+  const money = (value) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
+  const percent = (value) => new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 }).format(value);
+
+  // Tabela simples: cada linha tem células (texto ou elemento) e, se abrir algo, a ação do clique.
+  function dataTable(context, heads, rows) {
+    const shell = context.make("div", "table-shell");
+    const table = context.make("table", "data-table");
+    const head = document.createElement("thead");
+    const headRow = document.createElement("tr");
+    heads.forEach((label) => headRow.appendChild(context.make("th", "", label)));
+    head.appendChild(headRow);
+    const body = document.createElement("tbody");
+    rows.forEach(({ cells, open }) => {
+      const row = document.createElement("tr");
+      cells.forEach((value) => {
+        const cell = document.createElement("td");
+        if (value instanceof Node) cell.appendChild(value);
+        else cell.textContent = value;
+        row.appendChild(cell);
+      });
+      if (open) {
+        row.className = "clickable-row";
+        row.tabIndex = 0;
+        row.addEventListener("click", (event) => { if (!event.target.closest("select, button, input")) open(); });
+        row.addEventListener("keydown", (event) => { if (event.key === "Enter" && event.target === row) open(); });
+      }
+      body.appendChild(row);
+    });
+    table.append(head, body);
+    shell.appendChild(table);
+    return shell;
+  }
+
+  // Carrega os dados e só então desenha; erro de leitura aparece no lugar da tela.
+  async function load(context, readers) {
+    context.clear(context.workspace);
+    const loading = context.make("div", "loading-state", "Carregando...");
+    context.workspace.appendChild(loading);
+    try {
+      const data = await Promise.all(readers.map((reader) => reader()));
+      if (!loading.isConnected) return null;
+      context.clear(context.workspace);
+      return data;
+    } catch (error) {
+      if (!loading.isConnected) return null;
+      context.clear(context.workspace);
+      context.workspace.appendChild(context.make("div", "empty-state", error.message));
+      return null;
+    }
+  }
+
+  function leadForm(context, lead, owners, onSaved) {
     const ui = window.CorexSdr;
     const isNew = !lead;
     const data = lead || {};
@@ -45,6 +101,25 @@
     etapa.firstChild.textContent = "Sem etapa";
     const call = ui.input("am-data-call", "datetime-local", data.data_da_call ? ui.localInputValue(data.data_da_call) : "", false);
     [["Nome", name], ["Telefone", phone], ["Origem", origem], ["ICP", icp], ["Etapa", etapa], ["Data da call", call]].forEach(([label, control]) => ui.field(context, section, label, control));
+
+    const owner = ui.select("am-dono", ownerOptions(owners), data.dono_id || "", true);
+    owner.firstChild.textContent = "Sem dono";
+    const captacao = ui.select("am-captacao", CAPTACAO, data.captacao || "", true);
+    captacao.firstChild.textContent = "Não informado";
+    const entrada = ui.input("am-entrada", "date", data.data_entrada || ui.localInputValue().slice(0, 10), true);
+    const canSetOwner = isNew || isAdmin(context);
+    const reuniao = ui.input("am-reuniao", "date", data.reuniao_agendada_em || "", false);
+    [owner, captacao, entrada, reuniao].forEach((control) => { control.disabled = !canSetOwner; });
+    const captacaoWrap = context.make("div");
+    ui.field(context, section, "Data de entrada", entrada);
+    ui.field(context, section, "Dono do lead", owner);
+    ui.field(context, captacaoWrap, "Quem captou", captacao);
+    ui.field(context, captacaoWrap, "Reunião marcada em (início dos 90 dias do lead repassado)", reuniao);
+    section.appendChild(captacaoWrap);
+    const isSdr = () => owners.some((item) => item.id === owner.value && item.tipo === "sdr");
+    const syncOwner = () => { captacaoWrap.hidden = !isSdr(); captacao.required = isSdr() && canSetOwner; };
+    owner.addEventListener("change", syncOwner);
+    syncOwner();
 
     const details = context.make("section", "form-section");
     details.appendChild(context.make("h3", "", "Qualificação"));
@@ -96,6 +171,7 @@
         etapa: etapa.value || null,
         data_da_call: call.value ? new Date(call.value).toISOString() : null,
       };
+      if (canSetOwner) Object.assign(payload, { dono_id: owner.value || null, captacao: isSdr() ? captacao.value : null, data_entrada: entrada.value, reuniao_agendada_em: reuniao.value || null });
       TEXT_FIELDS.forEach(([key]) => { payload[key] = controls[key].value.trim() || null; });
       submit.disabled = true;
       submit.textContent = "Salvando...";
@@ -118,8 +194,9 @@
     context.clear(context.workspace);
     context.workspace.appendChild(context.make("div", "loading-state", "Carregando leads..."));
     let leads;
+    let owners;
     try {
-      leads = await context.api.listAmLeads();
+      [leads, owners] = await Promise.all([context.api.listAmLeads(), context.api.listAmOwners()]);
     } catch (error) {
       context.clear(context.workspace);
       context.workspace.appendChild(context.make("div", "empty-state", error.message));
@@ -155,7 +232,7 @@
     }
 
     function open(lead) {
-      context.openPanel(lead ? lead.nome : "Novo lead", leadForm(context, lead, reload));
+      context.openPanel(lead ? lead.nome : "Novo lead", leadForm(context, lead, owners, reload));
     }
 
     function draw() {
@@ -179,14 +256,14 @@
       const table = context.make("table", "data-table");
       const head = document.createElement("thead");
       const headRow = document.createElement("tr");
-      ["Nome", "Telefone", "Etapa", "ICP", "Origem", "Data da call", "Próximo passo", "Atualizado"].forEach((label) => headRow.appendChild(context.make("th", "", label)));
+      ["Nome", "Telefone", "Etapa", "ICP", "Origem", "Dono", "Data da call", "Próximo passo", "Atualizado"].forEach((label) => headRow.appendChild(context.make("th", "", label)));
       head.appendChild(headRow);
       const body = document.createElement("tbody");
       filtered.forEach((lead) => {
         const row = document.createElement("tr");
         row.className = "clickable-row";
         row.tabIndex = 0;
-        [lead.nome, lead.telefone || "", lead.etapa || "", lead.icp || "", lead.origem || "", formatCall(lead.data_da_call), lead.proximo_passo || "", ui.formatDate(lead.updated_at, false)].forEach((value, index) => {
+        [lead.nome, lead.telefone || "", lead.etapa || "", lead.icp || "", lead.origem || "", ownerName(owners, lead.dono_id), formatCall(lead.data_da_call), lead.proximo_passo || "", ui.formatDate(lead.updated_at, false)].forEach((value, index) => {
           const cell = document.createElement("td");
           if (index === 2 && value) cell.appendChild(context.make("span", "badge neutral", value));
           else cell.textContent = value;
@@ -207,5 +284,5 @@
     draw();
   }
 
-  window.CorexScreens.amLeads = { render };
+  window.CorexScreens.amLeads = { render, leadForm, isAdmin, ownerOptions, ownerName, formatCall, money, percent, dataTable, load, ETAPAS, CAPTACAO };
 })();

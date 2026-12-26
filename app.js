@@ -317,7 +317,16 @@
   function navigationItems() {
     const profile = state.profile;
     const items = [];
-    if (state.env === "am") return [{ id: "am_leads", label: "CRM" }];
+    if (state.env === "am") {
+      const amItems = [
+        { id: "am_leads", label: "CRM" },
+        { id: "am_funil", label: "Funil" },
+        { id: "am_entrada", label: "Controle de leads" },
+        { id: "am_calculadora", label: "Calculadora" },
+      ];
+      if (profile && (profile.role === "founder" || profile.is_admin)) amItems.push({ id: "am_boletim", label: "Boletim de medição" });
+      return amItems;
+    }
     const sdrAccess = profile && (profile.role === "sdr" || profile.role === "founder" || profile.is_admin || hasPermission(profile, "manage_all_leads"));
     const closerAccess = profile && (profile.role === "closer" || profile.role === "founder" || profile.is_admin || hasPermission(profile, "manage_all_leads"));
     const billingAccess = profile && (profile.role === "founder" || profile.is_admin || hasPermission(profile, "manage_billing"));
@@ -345,9 +354,10 @@
   // Seções do menu. Cada conta vê só as seções em que tem alguma tela liberada.
   const NAV_GROUPS = [
     { label: "Geral", ids: ["home"] },
-    { label: "Vendas", ids: ["briefing", "leads", "am_leads", "opportunities", "followups", "goals"] },
+    { label: "Vendas", ids: ["briefing", "leads", "am_leads", "am_funil", "am_entrada", "opportunities", "followups", "goals"] },
     { label: "WhatsApp", ids: ["inbox", "messages"] },
     { label: "Cursos e financeiro", ids: ["agenda", "payments", "closing"] },
+    { label: "Pagamentos", ids: ["am_boletim", "am_calculadora"] },
     { label: "Tools", ids: ["entries", "notes", "boards"] },
     { label: "Administração", ids: ["users"] },
   ];
@@ -356,6 +366,10 @@
     briefing: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
     leads: "M4 5h16l-6 8v6l-4-2v-4z",
     am_leads: "M4 5h16l-6 8v6l-4-2v-4z",
+    am_funil: "M4 4h4.5v16H4zM10 4h4.5v10H10zM16 4h4v13h-4z",
+    am_entrada: "M9 5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM3 19.5c.5-3.3 2.8-5 6-5s5.5 1.7 6 5M16 9l2 2 3.5-4",
+    am_boletim: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
+    am_calculadora: "M5 3.5h14v17H5zM8 7h8v3H8zM8.5 14h.01M12 14h.01M15.5 14h.01M8.5 17h.01M12 17h.01M15.5 17h.01",
     opportunities: "M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1-5.4-3-5.4 3 1.1-6.1L3.2 9.4l6.1-.8z",
     followups: "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 7.5V12l3 2",
     goals: "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z",
@@ -567,6 +581,10 @@
     api.startScreen();
     if (state.route === "users") renderUsers();
     else if (state.route === "am_leads") { setHeader("CRM", "A&M"); window.CorexScreens.amLeads.render(screenContext()); }
+    else if (state.route === "am_funil") { setHeader("Funil", "A&M"); window.CorexScreens.amFunil.render(screenContext()); }
+    else if (state.route === "am_entrada") { setHeader("Controle de leads", "A&M"); window.CorexScreens.amEntrada.render(screenContext()); }
+    else if (state.route === "am_boletim") { setHeader("Boletim de medição", "A&M"); window.CorexScreens.amBoletim.render(screenContext()); }
+    else if (state.route === "am_calculadora") { setHeader("Calculadora", "A&M"); window.CorexScreens.amCalculadora.render(screenContext()); }
     else if (state.route === "lead") { setHeader("Ficha do lead", "CRM"); window.CorexScreens.lead.render(screenContext(), state.routeParam); }
     else if (state.route === "briefing") { setHeader("Briefing", "Operação SDR"); window.CorexScreens.briefing.render(screenContext()); }
     else if (state.route === "leads") { setHeader("Leads", "Operação SDR"); window.CorexScreens.leads.render(screenContext(), state.routeParam); }

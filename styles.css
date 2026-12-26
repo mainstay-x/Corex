@@ -1611,9 +1611,9 @@ textarea:focus {
 .kanban-column-count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: #fff; color: var(--muted); font-size: 12px; text-align: center; }
 .kanban-column-list { display: grid; gap: 8px; overflow-y: auto; padding: 0 10px 12px; }
 .kanban-empty { margin: 6px 4px; color: var(--muted); font-size: 12px; }
-.kanban-card { display: grid; gap: 6px; padding: 11px 12px; border: 1px solid var(--line); border-left: 3px solid var(--blue-500); border-radius: 10px; background: var(--surface); box-shadow: 0 1px 2px rgba(13, 35, 66, 0.06); cursor: pointer; }
+.kanban-card { --card-line: var(--blue-500); display: grid; gap: 6px; padding: 11px 12px; border: 1px solid var(--line); border-left: 3px solid var(--card-line); border-radius: 10px; background: color-mix(in srgb, var(--card-line) 9%, #fff); box-shadow: 0 1px 2px rgba(13, 35, 66, 0.06); cursor: pointer; }
 .kanban-card:hover, .kanban-card:focus-visible { border-color: var(--blue-500); outline: none; }
-.kanban-card.is-overdue { border-left-color: var(--warning); }
+.kanban-card.is-overdue { --card-line: var(--warning); border-left-color: var(--card-line); }
 .kanban-card.is-draggable { cursor: grab; }
 .kanban-card.is-dragging { opacity: 0.4; }
 .kanban-card-name { color: var(--ink); font-size: 14px; }
@@ -2262,3 +2262,20 @@ html[data-env="am"] .metric::before { background: linear-gradient(var(--blue-500
   .topbar .page-kicker { margin: 0 0 1px; color: #4f5b6b; font-size: 9px; font-weight: 800; letter-spacing: 1.7px; text-transform: uppercase; }
   .topbar h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.5px; }
 }
+
+/* A&M: medição, controle de leads e calculadora */
+.am-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.am-person { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.am-person-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.am-person-head > :first-child { flex: 1 1 220px; }
+.am-total span { display: block; color: var(--muted); font-size: 12px; }
+.am-total b { color: var(--navy-900); font: 700 22px/1.2 "Manrope", sans-serif; }
+.am-payment { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.am-payment-head { display: flex; justify-content: space-between; gap: 12px; }
+.am-inline { width: auto; min-width: 150px; min-height: 36px; padding: 4px 8px; }
+.am-receipts { display: grid; gap: 8px; margin-bottom: 10px; }
+.am-receipt { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
+.am-calc-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); align-items: end; gap: 12px; margin: 12px 0 16px; }
+.am-subtitle { margin: 0 0 8px; color: var(--navy-900); font-size: 14px; }
+.am-points { display: grid; gap: 6px; margin: 0; padding-left: 18px; color: var(--ink); font-size: 14px; line-height: 1.5; }
+#boletim-mes { width: auto; }
