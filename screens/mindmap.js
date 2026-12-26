@@ -961,7 +961,8 @@
       const p = this.pos.get(node.parentId);
       if (!p) return;
       const right = c.dir === "right";
-      const sx = p.dir === "center" ? (right ? p.x + p.w - 6 : p.x + 6) : (right ? p.x + p.w : p.x);
+      const inset = this.recording ? 0 : 6;
+      const sx = p.dir === "center" ? (right ? p.x + p.w - inset : p.x + inset) : (right ? p.x + p.w : p.x);
       const sy = p.y + p.h / 2;
       const ex = right ? c.x : c.x + c.w;
       const ey = c.y + c.h / 2;

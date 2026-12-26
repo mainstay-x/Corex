@@ -625,7 +625,7 @@
     boardFiles = Promise.all(BOARD_FILES.map((name) => new Promise((resolve, reject) => {
       const script = document.createElement("script");
       script.async = false;
-      script.src = "screens/" + name + ".js?v=20261225-gravacao";
+      script.src = "screens/" + name + ".js?v=20261226-gravacao";
       script.onload = resolve;
       script.onerror = () => reject(new Error("Não foi possível carregar os quadros. Confira a conexão e tente de novo."));
       document.head.appendChild(script);
