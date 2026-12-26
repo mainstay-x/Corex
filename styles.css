@@ -1769,8 +1769,7 @@ html[data-env="am"] .profile-avatar { border-color: var(--line); background: lin
 .mm-rec-camera { --mm-rec-fade: 0.6; position: absolute; inset: 0; background: #0d1b2e; }
 .mm-rec-video { display: block; width: 100%; height: 100%; object-fit: cover; }
 .mm-app.is-rec-mirror .mm-rec-video { transform: scaleX(-1); }
-.mm-rec-veil { position: absolute; inset: 0; background: #fff; opacity: var(--mm-rec-fade); transition: opacity 300ms ease, background-color 300ms ease; }
-.mm-app.is-rec-white .mm-rec-veil { background: #0a1220; }
+.mm-rec-veil { position: absolute; inset: 0; background: #fff; opacity: var(--mm-rec-fade); transition: opacity 300ms ease; }
 .mm-app.is-rec-clear .mm-rec-veil { opacity: 0; }
 .mm-app.is-recording .mm-stage { background: none; transition: opacity 300ms ease; }
 .mm-app.is-rec-clear .mm-stage { opacity: 0; pointer-events: none; }
@@ -1778,8 +1777,9 @@ html[data-env="am"] .profile-avatar { border-color: var(--line); background: lin
 .mm-app.is-rec-idle, .mm-app.is-rec-idle .mm-stage, .mm-app.is-rec-idle .mm-node { cursor: none; }
 .mm-app.is-rec-idle .mm-node .mm-toggle.is-open { opacity: 0; }
 .mm-app.is-recording .mm-node.is-selected { box-shadow: none; }
+.mm-app.is-rec-white .mm-links { filter: drop-shadow(0 0 1px rgba(10, 18, 32, 0.85)) drop-shadow(0 0 2px rgba(10, 18, 32, 0.5)); }
 .mm-app.is-rec-white .mm-links path { stroke: #fff; }
-.mm-app.is-rec-white .mm-nodes .mm-node { border-color: #fff; background: rgba(10, 18, 32, 0.45); color: #fff !important; box-shadow: none; }
+.mm-app.is-rec-white .mm-nodes .mm-node { border-color: #fff; background: rgba(10, 18, 32, 0.6); color: #fff !important; box-shadow: 0 0 3px rgba(10, 18, 32, 0.7); }
 .mm-app.is-rec-white .mm-toggle { border-color: #fff; color: #0d1b2e; }
 .mm-app.is-rec-white .mm-markers { filter: grayscale(1); }
 .mm-rec-panel { position: absolute; left: 16px; bottom: 16px; z-index: 7; display: flex; flex-direction: column; gap: 10px; width: 330px; max-width: calc(100% - 32px); box-sizing: border-box; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: 500 13px/1.4 "DM Sans", sans-serif; box-shadow: 0 8px 28px rgba(13, 27, 46, 0.25); }
