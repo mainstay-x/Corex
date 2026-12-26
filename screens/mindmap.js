@@ -1763,7 +1763,7 @@
 
   MindMap.prototype.buildRecording = function () {
     const make = this.make;
-    this.recPrefs = Object.assign({ fade: 60, white: false, mirror: false, camera: "" }, readRecordingPrefs());
+    this.recPrefs = Object.assign({ fade: 60, block: 60, white: false, mirror: false, camera: "" }, readRecordingPrefs());
     this.recCamera = make("div", "mm-rec-camera");
     this.recCamera.hidden = true;
     this.recVideo = make("video", "mm-rec-video");
@@ -1795,6 +1795,15 @@
     this.recFade.step = "5";
     this.recFade.addEventListener("input", () => this.setRecording({ fade: Number(this.recFade.value) }));
     this.recFade.addEventListener("change", () => this.stage.focus({ preventScroll: true }));
+    this.recBlock = make("input", "mm-rec-range");
+    this.recBlock.type = "range";
+    this.recBlock.min = "0";
+    this.recBlock.max = "100";
+    this.recBlock.step = "5";
+    this.recBlock.title = "Fundo dos blocos no mapa branco: à esquerda transparente, à direita escuro";
+    this.recBlock.addEventListener("input", () => this.setRecording({ block: Number(this.recBlock.value) }));
+    this.recBlock.addEventListener("change", () => this.stage.focus({ preventScroll: true }));
+    this.recBlockField = field("Blocos", this.recBlock);
     this.recMapButton = button("", () => this.toggleRecordingMap());
     this.recColorButton = button("", () => this.setRecording({ white: !this.recPrefs.white }));
     this.recMirrorButton = button("", () => this.setRecording({ mirror: !this.recPrefs.mirror }));
@@ -1808,6 +1817,7 @@
       make("strong", "", "Modo gravação"),
       field("Câmera", this.recSelect),
       field("Esmaecer", this.recFade),
+      this.recBlockField,
       actions,
       make("span", "mm-rec-hint", "M mapa · B colorido ou branco · ↑ ↓ esmaecer · ← → camadas · F enquadra · C controles · Esc sai")
     );
@@ -1933,6 +1943,10 @@
     this.root.classList.toggle("is-rec-clear", Boolean(this.recMapHidden));
     this.recCamera.style.setProperty("--mm-rec-fade", String(prefs.fade / 100));
     this.recFade.value = String(prefs.fade);
+    prefs.block = clamp(Number(prefs.block) || 0, 0, 100);
+    this.root.style.setProperty("--mm-rec-block", String(prefs.block / 100));
+    this.recBlock.value = String(prefs.block);
+    this.recBlockField.hidden = !prefs.white;
     this.recMapButton.textContent = this.recMapHidden ? "Mostrar mapa (M)" : "Esconder mapa (M)";
     this.recColorButton.textContent = prefs.white ? "Mapa colorido (B)" : "Mapa branco (B)";
     this.recMirrorButton.textContent = prefs.mirror ? "Não espelhar" : "Espelhar";
