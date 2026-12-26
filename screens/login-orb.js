@@ -62,7 +62,7 @@
     ctx.clearRect(0, 0, w, h);
     const T = theme();
 
-    const bx = w * 0.56, by = h * 0.38;
+    const bx = w * 0.5, by = h * 0.5;
     const cx = bx, cy = by;
     const R = Math.min(w, h) * 0.32;
 

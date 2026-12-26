@@ -1585,12 +1585,14 @@ textarea:focus {
 /* Logo do COREX (assets/). A versão clara vai nos fundos escuros; a escura no login do celular. */
 .brand-logo { display: block; width: auto; max-width: 100%; }
 .brand-logo-login { position: relative; z-index: 1; align-self: flex-start; height: 96px; margin: -24px 0 0 -24px; }
+.brand-logo-card { width: 100%; height: auto; margin-bottom: 48px; }
 .brand-logo-mobile { height: 48px; }
 .mobile-brand.brand-logo-mobile { display: none; }
 .brand-logo-sidebar { height: 36px; }
 .brand-mark { display: none; width: 38px; height: 38px; }
 .sidebar-is-collapsed .brand-mark { display: block; }
 @media (max-width: 780px) {
+  .brand-logo-card { display: none; }
   .mobile-brand.brand-logo-mobile { display: block; }
   .sidebar-is-collapsed .brand-name.brand-logo-sidebar { display: block; }
   .sidebar-is-collapsed .brand-mark { display: none; }
@@ -1934,7 +1936,7 @@ html[data-env="am"] .profile-avatar { border-color: var(--line); background: lin
 .login-view.login-claro { background: #f4f3ef; color: #1c1e21; }
 .login-view.login-claro .login-brand {
   background:
-    radial-gradient(circle at 56% 38%, rgba(255, 255, 255, 0.9), transparent 55%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.9), transparent 55%),
     linear-gradient(160deg, #f7f6f2 0%, #efeeea 60%, #e8e7e2 100%);
   border-right: 1px solid rgba(28, 30, 33, 0.08);
   color: #1c1e21;
