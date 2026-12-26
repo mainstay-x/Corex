@@ -3,7 +3,7 @@
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let w = 0, h = 0, dpr = 1, raf = 0, last = 0, time = 0;
+  let w = 0, h = 0, free = 0, dpr = 1, raf = 0, last = 0, time = 0;
   const pointer = { x: 0, y: 0, tx: 0, ty: 0, px: 0, py: 0, on: 0, ton: 0 };
   let energy = 0;
   const waves = [];
@@ -25,10 +25,15 @@
     v: Math.random() * 0.012 + 0.003, p: Math.random() * 6.28,
   }));
 
+  const panel = canvas.parentElement;
+  const copy = panel.querySelector(".login-brand-copy");
+
   function resize() {
-    const box = canvas.parentElement.getBoundingClientRect();
+    const box = panel.getBoundingClientRect();
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     w = box.width; h = box.height;
+    free = copy ? copy.getBoundingClientRect().top - box.top : h;
+    panel.style.setProperty("--nucleo-y", free / 2 + "px");
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     canvas.style.width = w + "px";
@@ -62,9 +67,9 @@
     ctx.clearRect(0, 0, w, h);
     const T = theme();
 
-    const bx = w * 0.5, by = h * 0.5;
+    const bx = w * 0.5, by = free / 2;
     const cx = bx, cy = by;
-    const R = Math.min(w, h) * 0.32;
+    const R = Math.min(Math.min(w, h) * 0.32, free * 0.4);
 
     dust.forEach((d) => {
       const tw = 0.25 + 0.25 * Math.sin(time * 0.8 + d.p);
@@ -151,7 +156,9 @@
     raf = requestAnimationFrame(frame);
   }
 
-  window.addEventListener("resize", resize);
+  const observer = new ResizeObserver(resize);
+  observer.observe(panel);
+  if (copy) observer.observe(copy);
   canvas.parentElement.addEventListener("pointermove", (e) => {
     const b = canvas.getBoundingClientRect();
     pointer.tx = (e.clientX - b.left) / b.width - 0.5;
