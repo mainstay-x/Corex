@@ -2196,7 +2196,7 @@ html[data-env="am"] .metric::before { background: linear-gradient(var(--blue-500
 .wb-dock .mm-layers { order: 3; }
 .wb-dock .wb-history { order: 4; }
 .topbar .fl-toolbar { position: static; display: flex; flex: 1; flex-wrap: wrap; min-width: 0; padding: 6px 8px; gap: 5px; box-shadow: none; background: rgba(255, 255, 255, 0.7); border-color: rgba(190, 205, 225, 0.8); }
-.workspace.wb-mode:focus { outline: none; }
+.workspace:focus { outline: none; }
 .topbar .fl-name { width: 140px; }
 .topbar .fl-btn { padding: 6px 8px; }
 .topbar .fl-sep { margin: 0 1px; }
