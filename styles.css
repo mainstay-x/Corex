@@ -1780,7 +1780,6 @@ html[data-env="am"] .profile-avatar { border-color: var(--line); background: lin
 .mm-app.is-recording .mm-node.is-selected { box-shadow: none; }
 .mm-app.is-rec-white .mm-links path { stroke: #fff; }
 .mm-app.is-rec-white .mm-nodes .mm-node { border-color: #fff; background: rgba(10, 18, 32, 0.45); color: #fff !important; box-shadow: none; }
-.mm-app.is-rec-white .mm-nodes .mm-node.mm-root { background: #fff; color: #0d1b2e !important; }
 .mm-app.is-rec-white .mm-toggle { border-color: #fff; color: #0d1b2e; }
 .mm-app.is-rec-white .mm-markers { filter: grayscale(1); }
 .mm-rec-panel { position: absolute; left: 16px; bottom: 16px; z-index: 7; display: flex; flex-direction: column; gap: 10px; width: 330px; max-width: calc(100% - 32px); box-sizing: border-box; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: 500 13px/1.4 "DM Sans", sans-serif; box-shadow: 0 8px 28px rgba(13, 27, 46, 0.25); }
