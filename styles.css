@@ -2279,3 +2279,14 @@ html[data-env="am"] .metric::before { background: linear-gradient(var(--blue-500
 .am-subtitle { margin: 0 0 8px; color: var(--navy-900); font-size: 14px; }
 .am-points { display: grid; gap: 6px; margin: 0; padding-left: 18px; color: var(--ink); font-size: 14px; line-height: 1.5; }
 #boletim-mes { width: auto; }
+
+/* A&M: cor por etapa no Funil e colunas que mudam de lugar. */
+.am-stage-column { border-top: 3px solid var(--stage-color); background: color-mix(in srgb, var(--stage-color) 6%, #f1f2f3); }
+.am-stage-column .kanban-column-head.is-movable { cursor: grab; }
+.am-stage-dot { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: var(--stage-color); vertical-align: 1px; }
+.am-stage-column .kanban-column-title { flex: 1 1 auto; }
+.am-col-arrows { display: inline-flex; gap: 2px; }
+.am-col-arrow { width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--muted); font: 700 14px/1 "Manrope", sans-serif; cursor: pointer; }
+.am-col-arrow:hover:not(:disabled) { border-color: var(--stage-color); color: var(--ink); }
+.am-col-arrow:disabled { opacity: 0.35; cursor: default; }
+.kanban-column.is-dragging-column { opacity: 0.45; }

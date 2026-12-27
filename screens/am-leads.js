@@ -3,6 +3,11 @@
   window.CorexScreens = window.CorexScreens || {};
 
   const ETAPAS = ["Abordado", "Em conversa", "Qualificado", "Call agendada", "No-show", "Fechado", "Perdido", "Indicação", "Desqualificada"];
+  const CORES = {
+    Abordado: "#5b7db1", "Em conversa": "#2f8fd8", Qualificado: "#7b5cc4", "Call agendada": "#d08a1f", "No-show": "#d0662f",
+    Fechado: "#2e9a5b", Perdido: "#c0433f", "Indicação": "#16999a", Desqualificada: "#8a9096",
+  };
+  const corDaEtapa = (etapa) => CORES[etapa] || "#8a9096";
   const ICPS = ["ICP 1 - Mentoria", "ICP 2 - Assessoria", "Indefinido"];
   const ORIGENS = ["Tráfego pago", "Orgânico", "Instagram do Gerson"];
   const TEXT_FIELDS = [
@@ -312,5 +317,5 @@
     draw();
   }
 
-  window.CorexScreens.amLeads = { render, leadForm, isAdmin, ownerOptions, isProspect, activeOwners, ownerName, formatCall, money, percent, dataTable, load, crmToolbar, ETAPAS, CAPTACAO };
+  window.CorexScreens.amLeads = { render, leadForm, isAdmin, ownerOptions, isProspect, activeOwners, ownerName, formatCall, money, percent, dataTable, load, crmToolbar, ETAPAS, CAPTACAO, corDaEtapa };
 })();

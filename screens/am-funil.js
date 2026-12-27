@@ -11,6 +11,25 @@
     if (!loaded) return;
     let [leads, owners, sales] = loaded;
     let dragging = null;
+    let draggingColumn = null;
+    const ORDER_KEY = "corex-am-funil-ordem";
+    const savedOrder = () => {
+      let list = [];
+      try { list = JSON.parse(localStorage.getItem(ORDER_KEY) || "[]"); } catch (_error) { list = []; }
+      const known = Array.isArray(list) ? list.filter((etapa) => am.ETAPAS.includes(etapa)) : [];
+      return known.concat(am.ETAPAS.filter((etapa) => !known.includes(etapa)));
+    };
+    let order = savedOrder();
+    function saveOrder(next) {
+      order = next;
+      try { localStorage.setItem(ORDER_KEY, JSON.stringify(order)); } catch (_error) { /* sem armazenamento local */ }
+      draw();
+    }
+    function moveColumn(etapa, toIndex) {
+      const next = order.filter((item) => item !== etapa);
+      next.splice(Math.max(0, Math.min(toIndex, next.length)), 0, etapa);
+      if (next.join("|") !== order.join("|")) saveOrder(next);
+    }
 
     const toolbar = am.crmToolbar(context, () => open(null));
     const filters = context.make("div", "filter-bar surface-card");
@@ -19,7 +38,10 @@
     const ownerFilter = ui.select("am-funil-dono", am.ownerOptions(owners).concat({ value: "sem", label: "Sem dono" }), "", true);
     ownerFilter.firstChild.textContent = "Todos os donos";
     const count = context.make("span", "result-count");
-    filters.append(search, ownerFilter, count);
+    const reset = context.make("button", "button button-secondary", "Ordem padrão das colunas");
+    reset.type = "button";
+    reset.addEventListener("click", () => saveOrder(am.ETAPAS.slice()));
+    filters.append(search, ownerFilter, count, reset);
     const host = context.make("div");
     context.workspace.append(toolbar, filters, host);
 
@@ -57,6 +79,7 @@
 
     function card(lead) {
       const item = context.make("article", "kanban-card is-draggable");
+      item.style.setProperty("--card-line", am.corDaEtapa(lead.etapa));
       item.tabIndex = 0;
       item.draggable = true;
       item.dataset.id = lead.id;
@@ -96,23 +119,59 @@
         && (!ownerFilter.value || (ownerFilter.value === "sem" ? !lead.dono_id : lead.dono_id === ownerFilter.value)));
       count.textContent = shown.length === 1 ? "1 lead" : shown.length + " leads";
       const board = context.make("div", "kanban-board");
-      const columns = leads.some((lead) => !lead.etapa) ? [null].concat(am.ETAPAS) : am.ETAPAS;
+      reset.hidden = order.join("|") === am.ETAPAS.join("|");
+      const columns = leads.some((lead) => !lead.etapa) ? [null].concat(order) : order;
       columns.forEach((etapa) => {
         const items = shown.filter((lead) => (lead.etapa || null) === etapa);
-        const column = context.make("section", "kanban-column");
+        const column = context.make("section", "kanban-column am-stage-column");
+        column.style.setProperty("--stage-color", am.corDaEtapa(etapa));
         column.setAttribute("aria-label", etapa || "Sem etapa");
         const head = context.make("div", "kanban-column-head");
-        head.append(context.make("span", "kanban-column-title", etapa || "Sem etapa"), context.make("span", "kanban-column-count", String(items.length)));
+        const title = context.make("span", "kanban-column-title");
+        title.append(context.make("i", "am-stage-dot"), document.createTextNode(etapa || "Sem etapa"));
+        head.append(title, context.make("span", "kanban-column-count", String(items.length)));
+        if (etapa) {
+          const index = order.indexOf(etapa);
+          const arrows = context.make("span", "am-col-arrows");
+          [["‹", -1, "para a esquerda"], ["›", 1, "para a direita"]].forEach(([label, step, where]) => {
+            const arrow = context.make("button", "am-col-arrow", label);
+            arrow.type = "button";
+            arrow.title = "Mover coluna " + where;
+            arrow.setAttribute("aria-label", "Mover a coluna " + etapa + " " + where);
+            arrow.disabled = index + step < 0 || index + step >= order.length;
+            arrow.addEventListener("click", (event) => { event.stopPropagation(); moveColumn(etapa, index + step); });
+            arrows.appendChild(arrow);
+          });
+          head.appendChild(arrows);
+          head.draggable = true;
+          head.title = "Arraste para mudar a coluna de lugar";
+          head.classList.add("is-movable");
+          head.addEventListener("dragstart", (event) => {
+            draggingColumn = etapa;
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("text/plain", "coluna:" + etapa);
+            window.setTimeout(() => column.classList.add("is-dragging-column"), 0);
+          });
+          head.addEventListener("dragend", () => { draggingColumn = null; column.classList.remove("is-dragging-column"); });
+        }
         const list = context.make("div", "kanban-column-list");
         items.forEach((lead) => list.appendChild(card(lead)));
         if (!items.length) list.appendChild(context.make("p", "kanban-empty", "Nenhum lead"));
         column.append(head, list);
         if (etapa) {
-          column.addEventListener("dragover", (event) => { if (dragging && dragging.etapa !== etapa) { event.preventDefault(); column.classList.add("is-over"); } });
+          column.addEventListener("dragover", (event) => {
+            if ((dragging && dragging.etapa !== etapa) || (draggingColumn && draggingColumn !== etapa)) { event.preventDefault(); column.classList.add("is-over"); }
+          });
           column.addEventListener("dragleave", (event) => { if (!column.contains(event.relatedTarget)) column.classList.remove("is-over"); });
           column.addEventListener("drop", (event) => {
             event.preventDefault();
             column.classList.remove("is-over");
+            if (draggingColumn) {
+              const moving = draggingColumn;
+              draggingColumn = null;
+              moveColumn(moving, order.indexOf(etapa));
+              return;
+            }
             const lead = dragging;
             dragging = null;
             if (lead) move(lead, etapa);
