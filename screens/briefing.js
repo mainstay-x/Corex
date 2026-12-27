@@ -156,7 +156,7 @@
   const MODELO_PADRAO = {
     nome: "convite_aula_gratuita_angola",
     idioma: "pt_PT",
-    texto: "Olá, {{1}}. Aqui é da FlowCore Academy.\nNo dia 30/12, às 19h (hora de Luanda), fazemos uma aula gratuita e ao vivo.\nQuer receber o link para participar?",
+    texto: "Olá, {{1}}. Aqui é da FlowCore Academy. Na quarta, 30/12, às 19h de Angola, vamos abrir uma aula gratuita online sobre os erros de medição que mais aparecem em auditoria e fiscalização, e como evitar cada um deles na prática. É para quem trabalha com medição, metrologia e instrumentação. Se quiser participar, responda aqui que passamos o acesso. Um abraço!",
   };
   const PRECO_MARKETING_USD = 0.0225;
 
