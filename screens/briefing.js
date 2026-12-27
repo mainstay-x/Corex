@@ -154,9 +154,9 @@
 
   // Convite por modelo aprovado pela Meta. Só o administrador vê. Nada sai sem confirmar.
   const MODELO_PADRAO = {
-    nome: "convite_live_ementa_angola",
+    nome: "convite_aula_gratuita_angola",
     idioma: "pt_PT",
-    texto: "Olá, {{1}}. Aqui é da FlowCore Academy.\nNo dia 30/12, às 19h (hora de Luanda), fazemos uma live gratuita para apresentar a ementa do Treinamento em Medição de janeiro de 2027: metrologia, medidores de vazão, provadores compactos, placa de orifício e medição de flare.\nQuer receber o link para participar?",
+    texto: "Olá, {{1}}. Aqui é da FlowCore Academy.\nNo dia 30/12, às 19h (hora de Luanda), fazemos uma aula gratuita e ao vivo.\nQuer receber o link para participar?",
   };
   const PRECO_MARKETING_USD = 0.0225;
 
