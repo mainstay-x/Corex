@@ -201,7 +201,10 @@
 
   function savedView() {
     if (currentView) return currentView;
-    try { return localStorage.getItem(VIEW_KEY) === "funil" ? "funil" : "lista"; } catch (_error) { return "lista"; }
+    try {
+      const value = localStorage.getItem(VIEW_KEY);
+      return value === "funil" || value === "jornada" ? value : "lista";
+    } catch (_error) { return "lista"; }
   }
 
   // Cabeçalho comum às duas visualizações do CRM: lista e funil.
@@ -212,7 +215,7 @@
     const viewSwitch = context.make("div", "view-switch");
     viewSwitch.setAttribute("role", "group");
     viewSwitch.setAttribute("aria-label", "Forma de exibição");
-    [["lista", "Lista"], ["funil", "Funil"]].forEach(([id, label]) => {
+    [["lista", "Lista"], ["funil", "Funil"], ["jornada", "Jornada"]].forEach(([id, label]) => {
       const active = savedView() === id;
       const button = context.make("button", "view-switch-button" + (active ? " active" : ""), label);
       button.type = "button";
@@ -237,6 +240,7 @@
 
   async function render(context) {
     if (savedView() === "funil") return window.CorexScreens.amFunil.render(context);
+    if (savedView() === "jornada") return window.CorexScreens.amJornada.render(context);
     const ui = window.CorexSdr;
     const loaded = await load(context, [() => context.api.listAmLeads(), () => context.api.listAmOwners()]);
     if (!loaded) return;

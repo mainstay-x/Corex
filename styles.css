@@ -2290,3 +2290,26 @@ html[data-env="am"] .metric::before { background: linear-gradient(var(--blue-500
 .am-col-arrow:hover:not(:disabled) { border-color: var(--stage-color); color: var(--ink); }
 .am-col-arrow:disabled { opacity: 0.35; cursor: default; }
 .kanban-column.is-dragging-column { opacity: 0.45; }
+
+/* A&M: aba Jornada, desenho do funil até a venda. */
+.am-journey-funnel { display: grid; gap: 6px; margin-top: 14px; }
+.am-journey-row { display: grid; grid-template-columns: minmax(220px, 46%) 1fr; align-items: center; gap: 14px; }
+.am-journey-layer { display: flex; align-items: center; justify-content: center; gap: 10px; height: 58px; width: 100%; border: 0; color: #fff; background: var(--stage-color); clip-path: polygon(calc((100% - var(--top)) / 2) 0, calc(100% - (100% - var(--top)) / 2) 0, calc(100% - (100% - var(--bottom)) / 2) 100%, calc((100% - var(--bottom)) / 2) 100%); font: 700 13px "Manrope", sans-serif; cursor: pointer; transition: filter 120ms ease; }
+.am-journey-layer:hover, .am-journey-layer:focus-visible { filter: brightness(1.08); outline: none; }
+.am-journey-row.is-selected .am-journey-layer { filter: brightness(0.92); }
+.am-journey-count { min-width: 26px; padding: 1px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.25); text-align: center; }
+.am-journey-names { display: flex; flex-wrap: wrap; gap: 6px; }
+.am-journey-chip { padding: 4px 10px; border: 1px solid color-mix(in srgb, var(--stage-color) 40%, var(--line)); border-radius: 999px; background: color-mix(in srgb, var(--stage-color) 10%, #fff); color: var(--ink); font: 13px "DM Sans", sans-serif; cursor: pointer; }
+.am-journey-chip:hover { border-color: var(--stage-color); }
+.am-journey-more { padding: 4px 8px; border: 0; background: none; color: var(--muted); font: 600 12px "DM Sans", sans-serif; cursor: pointer; text-decoration: underline; }
+.am-journey-none { color: var(--muted); font-size: 12px; }
+.am-journey-exits { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.am-journey-exits-title { margin-right: 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.am-journey-exit { display: inline-flex; align-items: center; gap: 4px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font: 13px "DM Sans", sans-serif; cursor: pointer; }
+.am-journey-exit.is-selected, .am-journey-exit:hover { border-color: var(--stage-color); background: color-mix(in srgb, var(--stage-color) 10%, #fff); }
+.am-journey-exit .am-stage-dot { margin-right: 3px; }
+.am-journey-note { margin-top: 10px; color: var(--muted); font-size: 12px; }
+@media (max-width: 640px) {
+  .am-journey-row { grid-template-columns: 1fr; gap: 6px; }
+  .am-journey-layer { height: 50px; }
+}
