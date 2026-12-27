@@ -405,6 +405,10 @@
     };
   }
 
+  async function sendWhatsappTemplate(payload) {
+    return invokeFunction("corex-whatsapp-template-send", payload, "Não foi possível enviar o modelo.");
+  }
+
   async function sendWhatsappMessage(leadId, body) {
     return invokeFunction("corex-whatsapp-send", { lead_id: leadId, body }, "Não foi possível enviar a mensagem.");
   }
@@ -790,6 +794,7 @@
     listWhatsappConversations: reads.inbox,
     getWhatsappConversation: (id) => read("thread:" + id, () => getWhatsappConversation(id)),
     sendWhatsappMessage: saving(sendWhatsappMessage, LEAD_DATA.concat(["wa-"])),
+    sendWhatsappTemplate: saving(sendWhatsappTemplate, LEAD_DATA.concat(["wa-"])),
     getWhatsappAiState,
     setWhatsappAiState,
     getWhatsappMediaUrl,

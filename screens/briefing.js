@@ -152,6 +152,86 @@
     return card;
   }
 
+  // Convite por modelo aprovado pela Meta. Só o administrador vê. Nada sai sem confirmar.
+  const MODELO_PADRAO = {
+    nome: "convite_live_ementa_angola",
+    idioma: "pt_PT",
+    texto: "Olá, {{1}}. Aqui é da FlowCore Academy.\nNo dia 30/12, às 19h (hora de Luanda), fazemos uma live gratuita para apresentar a ementa do Treinamento em Medição de janeiro de 2027: metrologia, medidores de vazão, provadores compactos, placa de orifício e medição de flare.\nQuer receber o link para participar?",
+  };
+  const PRECO_MARKETING_USD = 0.0225;
+
+  function origemDoLead(lead) {
+    const detail = String(lead.source_detail || "").toLowerCase();
+    if (detail.startsWith("lista")) return "lista";
+    if (lead.source === "inbound" || /formul|ficha|captura|contact information/.test(detail)) return "formulario";
+    return "outro";
+  }
+
+  function templateCard(context, list) {
+    const ui = window.CorexSdr;
+    const card = context.make("section", "surface-card briefing-block");
+    card.append(context.make("h3", "", "Convite por modelo de WhatsApp"), context.make("p", "", "Envia o modelo aprovado pela Meta para quem ainda não conversou pelo número do Corex. Cada lead recebe este modelo uma vez só, e quem responder \"Não tenho interesse\" ou \"PARAR\" sai da lista."));
+    const nome = ui.input("modelo-nome", "text", MODELO_PADRAO.nome, true);
+    const idioma = ui.input("modelo-idioma", "text", MODELO_PADRAO.idioma, true);
+    const texto = document.createElement("textarea");
+    texto.id = "modelo-texto";
+    texto.rows = 5;
+    texto.value = MODELO_PADRAO.texto;
+    ui.field(context, card, "Nome do modelo no WhatsApp Manager", nome);
+    ui.field(context, card, "Idioma do modelo", idioma);
+    ui.field(context, card, "Texto aprovado (use {{1}} no lugar do primeiro nome)", texto);
+    const grupos = [["formulario", "Inscritos por formulário", true], ["lista", "Vindos de listas", false], ["outro", "Cadastro manual e outros", false]];
+    const aptos = list.filter((lead) => String(lead.phone || "").replace(/\D/g, "") && !lead.whatsapp_opt_out_at);
+    const boxes = {};
+    const groupWrap = context.make("div", "template-groups");
+    grupos.forEach(([key, label, checked]) => {
+      const row = context.make("label", "check-row");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.id = "modelo-grupo-" + key;
+      box.checked = checked;
+      boxes[key] = box;
+      row.append(box, context.make("span", "check-copy", label + " (" + aptos.filter((lead) => origemDoLead(lead) === key).length + ")"));
+      groupWrap.appendChild(row);
+    });
+    card.appendChild(groupWrap);
+    const resumo = context.make("p", "template-summary");
+    const enviar = context.make("button", "button button-primary", "");
+    enviar.type = "button";
+    const resultado = context.make("div", "");
+    const escolhidos = () => aptos.filter((lead) => boxes[origemDoLead(lead)].checked);
+    const atualizar = () => {
+      const total = escolhidos().length;
+      resumo.textContent = total + (total === 1 ? " lead escolhido" : " leads escolhidos") + ". Custo estimado: US$ " + (total * PRECO_MARKETING_USD).toFixed(2).replace(".", ",") + " (US$ 0,0225 por mensagem de marketing para Angola).";
+      enviar.textContent = "Enviar convite para " + total + (total === 1 ? " lead" : " leads");
+      enviar.disabled = !total;
+    };
+    Object.values(boxes).forEach((box) => box.addEventListener("change", atualizar));
+    atualizar();
+    enviar.addEventListener("click", async () => {
+      const leads = escolhidos();
+      if (!texto.value.includes("{{1}}")) { context.toast("O texto precisa ter {{1}} no lugar do nome.", "error"); return; }
+      if (!window.confirm("Enviar o modelo " + nome.value.trim() + " para " + leads.length + " leads pelo WhatsApp do Corex? Depois de enviado, não dá para desfazer.")) return;
+      enviar.disabled = true;
+      enviar.textContent = "Enviando...";
+      try {
+        const answer = await context.api.sendWhatsappTemplate({ lead_ids: leads.map((lead) => lead.id), template: nome.value.trim(), language: idioma.value.trim(), preview: texto.value.trim() });
+        context.clear(resultado);
+        resultado.appendChild(context.make("p", "badge " + (answer.failed ? "warning" : "success"), answer.sent + " enviados, " + answer.failed + " com falha"));
+        (answer.results || []).filter((item) => !item.ok).forEach((item) => {
+          const lead = leads.find((entry) => entry.id === item.lead_id);
+          resultado.appendChild(context.make("p", "", (lead ? lead.name : item.lead_id) + ": " + item.error));
+        });
+      } catch (error) {
+        context.toast(error.message, "error");
+      } finally {
+        atualizar();
+      }
+    });
+    card.append(resumo, enviar, resultado);
+    return card;
+  }
+
   function infoCard(context, klass) {
     const card = context.make("section", "surface-card briefing-block");
     card.appendChild(context.make("h3", "", "Dados da turma"));
@@ -237,6 +317,13 @@
       const leadsCard = current.klass.audience === "exterior" ? exteriorLeadsCard(context, leads, current.klass) : hotLeadsCard(context, leads, current.klass, current.course);
       leadsCard.style.marginTop = "18px";
       side.appendChild(leadsCard);
+      const profile = context.currentProfile;
+      if (current.klass.audience === "exterior" && profile && (profile.role === "founder" || profile.is_admin)) {
+        const extra = new Set(current.klass.extra_lead_ids || []);
+        const tpl = templateCard(context, leads.filter((lead) => !lead.paid_at && (isAngolan(lead) || extra.has(lead.id))));
+        tpl.style.marginTop = "18px";
+        side.appendChild(tpl);
+      }
       main.appendChild(side);
       context.workspace.appendChild(main);
     } catch (error) {
@@ -245,5 +332,5 @@
     }
   }
 
-  window.CorexScreens.briefing = Object.freeze({ render, period, stepState, isAngolan, classRow });
+  window.CorexScreens.briefing = Object.freeze({ render, period, stepState, isAngolan, classRow, templateCard, origemDoLead });
 })();

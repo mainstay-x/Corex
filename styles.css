@@ -2328,3 +2328,7 @@ html[data-env="am"] .metric::before { background: linear-gradient(var(--blue-500
 .am-brief-tip p { margin: 3px 0 0; color: var(--ink); font-size: 13px; line-height: 1.45; }
 .am-brief-tip-label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .badge.am-stage-badge { color: #fff; background: var(--stage-color); }
+
+/* Briefing: convite por modelo de WhatsApp. */
+.template-groups { display: grid; gap: 6px; margin: 10px 0; }
+.template-summary { margin: 8px 0 10px; color: var(--muted); font-size: 13px; }
