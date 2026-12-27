@@ -107,7 +107,8 @@
     const etapa = ui.select("am-etapa", options(ETAPAS), data.etapa || "", true);
     etapa.firstChild.textContent = "Sem etapa";
     const call = ui.input("am-data-call", "datetime-local", data.data_da_call ? ui.localInputValue(data.data_da_call) : "", false);
-    [["Nome", name], ["Telefone", phone], ["Origem", origem], ["ICP", icp], ["Etapa", etapa], ["Data da call", call]].forEach(([label, control]) => ui.field(context, section, label, control));
+    const nextAt = ui.input("am-proximo-em", "datetime-local", data.proximo_passo_em ? ui.localInputValue(data.proximo_passo_em) : "", false);
+    [["Nome", name], ["Telefone", phone], ["Origem", origem], ["ICP", icp], ["Etapa", etapa], ["Data da call", call], ["Data do próximo passo (entra no Briefing 48 horas antes)", nextAt]].forEach(([label, control]) => ui.field(context, section, label, control));
 
     const owner = ui.select("am-dono", ownerOptions(owners), data.dono_id || "", true);
     owner.firstChild.textContent = "Sem dono";
@@ -177,6 +178,7 @@
         icp: icp.value,
         etapa: etapa.value || null,
         data_da_call: call.value ? new Date(call.value).toISOString() : null,
+        proximo_passo_em: nextAt.value ? new Date(nextAt.value).toISOString() : null,
       };
       if (canSetOwner) Object.assign(payload, { dono_id: owner.value || null, captacao: isSdr() ? captacao.value : null, data_entrada: entrada.value, reuniao_agendada_em: reuniao.value || null });
       TEXT_FIELDS.forEach(([key]) => { payload[key] = controls[key].value.trim() || null; });

@@ -2313,3 +2313,18 @@ html[data-env="am"] .metric::before { background: linear-gradient(var(--blue-500
   .am-journey-row { grid-template-columns: 1fr; gap: 6px; }
   .am-journey-layer { height: 50px; }
 }
+
+/* A&M: Briefing do SDR com 48 horas de antecedência. */
+.am-brief-list { display: grid; gap: 10px; margin-top: 12px; }
+.am-brief-item { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--stage-color); border-radius: 10px; background: #fff; cursor: pointer; }
+.am-brief-item:hover, .am-brief-item:focus-visible { border-color: var(--stage-color); outline: none; }
+.am-brief-item.is-late { background: #fff8f3; }
+.am-brief-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.am-brief-head b { color: var(--ink); font-size: 15px; }
+.am-brief-when { color: var(--muted); font-size: 13px; }
+.am-brief-item.is-late .am-brief-when { color: #b4432c; font-weight: 600; }
+.am-brief-what { margin: 0; color: var(--ink); font-size: 14px; }
+.am-brief-tip { padding: 9px 11px; border-radius: 8px; background: color-mix(in srgb, var(--stage-color) 9%, #fff); }
+.am-brief-tip p { margin: 3px 0 0; color: var(--ink); font-size: 13px; line-height: 1.45; }
+.am-brief-tip-label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.badge.am-stage-badge { color: #fff; background: var(--stage-color); }

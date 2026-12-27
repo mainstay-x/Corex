@@ -319,6 +319,7 @@
     const items = [];
     if (state.env === "am") {
       const amItems = [
+        { id: "am_briefing", label: "Briefing" },
         { id: "am_leads", label: "CRM" },
         { id: "am_entrada", label: "Controle de leads" },
         { id: "am_calculadora", label: "Calculadora" },
@@ -353,7 +354,7 @@
   // Seções do menu. Cada conta vê só as seções em que tem alguma tela liberada.
   const NAV_GROUPS = [
     { label: "Geral", ids: ["home"] },
-    { label: "Vendas", ids: ["briefing", "leads", "am_leads", "am_entrada", "opportunities", "followups", "goals"] },
+    { label: "Vendas", ids: ["briefing", "am_briefing", "leads", "am_leads", "am_entrada", "opportunities", "followups", "goals"] },
     { label: "WhatsApp", ids: ["inbox", "messages"] },
     { label: "Cursos e financeiro", ids: ["agenda", "payments", "closing"] },
     { label: "Pagamentos", ids: ["am_boletim", "am_calculadora"] },
@@ -364,6 +365,7 @@
     home: "M4 11 12 4l8 7M6 9.5V20h12V9.5",
     briefing: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
     leads: "M4 5h16l-6 8v6l-4-2v-4z",
+    am_briefing: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
     am_leads: "M4 5h16l-6 8v6l-4-2v-4z",
     am_entrada: "M9 5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM3 19.5c.5-3.3 2.8-5 6-5s5.5 1.7 6 5M16 9l2 2 3.5-4",
     am_boletim: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
@@ -578,6 +580,7 @@
     updateNotice.hidden = true;
     api.startScreen();
     if (state.route === "users") renderUsers();
+    else if (state.route === "am_briefing") { setHeader("Briefing do SDR", "A&M"); window.CorexScreens.amBriefing.render(screenContext()); }
     else if (state.route === "am_leads") { setHeader("CRM", "A&M"); window.CorexScreens.amLeads.render(screenContext()); }
     else if (state.route === "am_entrada") { setHeader("Controle de leads", "A&M"); window.CorexScreens.amEntrada.render(screenContext()); }
     else if (state.route === "am_boletim") { setHeader("Boletim de medição", "A&M"); window.CorexScreens.amBoletim.render(screenContext()); }
