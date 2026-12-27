@@ -320,7 +320,6 @@
     if (state.env === "am") {
       const amItems = [
         { id: "am_leads", label: "CRM" },
-        { id: "am_funil", label: "Funil" },
         { id: "am_entrada", label: "Controle de leads" },
         { id: "am_calculadora", label: "Calculadora" },
       ];
@@ -354,7 +353,7 @@
   // Seções do menu. Cada conta vê só as seções em que tem alguma tela liberada.
   const NAV_GROUPS = [
     { label: "Geral", ids: ["home"] },
-    { label: "Vendas", ids: ["briefing", "leads", "am_leads", "am_funil", "am_entrada", "opportunities", "followups", "goals"] },
+    { label: "Vendas", ids: ["briefing", "leads", "am_leads", "am_entrada", "opportunities", "followups", "goals"] },
     { label: "WhatsApp", ids: ["inbox", "messages"] },
     { label: "Cursos e financeiro", ids: ["agenda", "payments", "closing"] },
     { label: "Pagamentos", ids: ["am_boletim", "am_calculadora"] },
@@ -366,7 +365,6 @@
     briefing: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
     leads: "M4 5h16l-6 8v6l-4-2v-4z",
     am_leads: "M4 5h16l-6 8v6l-4-2v-4z",
-    am_funil: "M4 4h4.5v16H4zM10 4h4.5v10H10zM16 4h4v13h-4z",
     am_entrada: "M9 5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM3 19.5c.5-3.3 2.8-5 6-5s5.5 1.7 6 5M16 9l2 2 3.5-4",
     am_boletim: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
     am_calculadora: "M5 3.5h14v17H5zM8 7h8v3H8zM8.5 14h.01M12 14h.01M15.5 14h.01M8.5 17h.01M12 17h.01M15.5 17h.01",
@@ -581,7 +579,6 @@
     api.startScreen();
     if (state.route === "users") renderUsers();
     else if (state.route === "am_leads") { setHeader("CRM", "A&M"); window.CorexScreens.amLeads.render(screenContext()); }
-    else if (state.route === "am_funil") { setHeader("Funil", "A&M"); window.CorexScreens.amFunil.render(screenContext()); }
     else if (state.route === "am_entrada") { setHeader("Controle de leads", "A&M"); window.CorexScreens.amEntrada.render(screenContext()); }
     else if (state.route === "am_boletim") { setHeader("Boletim de medição", "A&M"); window.CorexScreens.amBoletim.render(screenContext()); }
     else if (state.route === "am_calculadora") { setHeader("Calculadora", "A&M"); window.CorexScreens.amCalculadora.render(screenContext()); }

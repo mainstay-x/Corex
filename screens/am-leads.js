@@ -189,27 +189,54 @@
     return form;
   }
 
-  async function render(context) {
-    const ui = window.CorexSdr;
-    context.clear(context.workspace);
-    context.workspace.appendChild(context.make("div", "loading-state", "Carregando leads..."));
-    let leads;
-    let owners;
-    try {
-      [leads, owners] = await Promise.all([context.api.listAmLeads(), context.api.listAmOwners()]);
-    } catch (error) {
-      context.clear(context.workspace);
-      context.workspace.appendChild(context.make("div", "empty-state", error.message));
-      return;
-    }
-    context.clear(context.workspace);
+  const VIEW_KEY = "corex.am.leads.view";
+  let currentView = null;
 
+  function savedView() {
+    if (currentView) return currentView;
+    try { return localStorage.getItem(VIEW_KEY) === "funil" ? "funil" : "lista"; } catch (_error) { return "lista"; }
+  }
+
+  // Cabeçalho comum às duas visualizações do CRM: lista e funil.
+  function crmToolbar(context, onCreate) {
     const toolbar = context.make("div", "screen-toolbar");
     const copy = context.make("div", "screen-toolbar-copy");
     copy.append(context.make("h2", "", "CRM de Leads"), context.make("p", "", "Qualificação e andamento dos leads da mentoria."));
+    const viewSwitch = context.make("div", "view-switch");
+    viewSwitch.setAttribute("role", "group");
+    viewSwitch.setAttribute("aria-label", "Forma de exibição");
+    [["lista", "Lista"], ["funil", "Funil"]].forEach(([id, label]) => {
+      const active = savedView() === id;
+      const button = context.make("button", "view-switch-button" + (active ? " active" : ""), label);
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(active));
+      button.addEventListener("click", () => {
+        if (savedView() === id) return;
+        currentView = id;
+        try { localStorage.setItem(VIEW_KEY, id); } catch (_error) { /* sem armazenamento local */ }
+        context.closePanel();
+        render(context);
+      });
+      viewSwitch.appendChild(button);
+    });
     const create = context.make("button", "button button-primary", "Novo lead");
     create.type = "button";
-    toolbar.append(copy, create);
+    create.addEventListener("click", onCreate);
+    const actions = context.make("div", "screen-toolbar-actions");
+    actions.append(viewSwitch, create);
+    toolbar.append(copy, actions);
+    return toolbar;
+  }
+
+  async function render(context) {
+    if (savedView() === "funil") return window.CorexScreens.amFunil.render(context);
+    const ui = window.CorexSdr;
+    const loaded = await load(context, [() => context.api.listAmLeads(), () => context.api.listAmOwners()]);
+    if (!loaded) return;
+    let leads = loaded[0];
+    const owners = loaded[1];
+
+    const toolbar = crmToolbar(context, () => open(null));
 
     const filters = context.make("div", "filter-bar surface-card");
     const search = ui.input("am-search", "search", "", false);
@@ -279,10 +306,9 @@
       host.appendChild(shell);
     }
 
-    create.addEventListener("click", () => open(null));
     [search, etapaFilter, icpFilter, origemFilter].forEach((control) => control.addEventListener("input", draw));
     draw();
   }
 
-  window.CorexScreens.amLeads = { render, leadForm, isAdmin, ownerOptions, ownerName, formatCall, money, percent, dataTable, load, ETAPAS, CAPTACAO };
+  window.CorexScreens.amLeads = { render, leadForm, isAdmin, ownerOptions, ownerName, formatCall, money, percent, dataTable, load, crmToolbar, ETAPAS, CAPTACAO };
 })();

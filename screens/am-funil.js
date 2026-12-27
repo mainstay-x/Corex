@@ -12,13 +12,7 @@
     let [leads, owners, sales] = loaded;
     let dragging = null;
 
-    const toolbar = context.make("div", "screen-toolbar");
-    const copy = context.make("div", "screen-toolbar-copy");
-    copy.append(context.make("h2", "", "Funil de leads"), context.make("p", "", "Arraste o card para mudar a etapa do lead."));
-    const create = context.make("button", "button button-primary", "Novo lead");
-    create.type = "button";
-    create.addEventListener("click", () => open(null));
-    toolbar.append(copy, create);
+    const toolbar = am.crmToolbar(context, () => open(null));
     const filters = context.make("div", "filter-bar surface-card");
     const search = ui.input("am-funil-search", "search", "", false);
     search.placeholder = "Buscar nome, telefone ou cidade";
