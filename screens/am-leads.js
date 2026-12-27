@@ -32,7 +32,9 @@
 
   const isAdmin = (context) => Boolean(context.currentProfile && (context.currentProfile.role === "founder" || context.currentProfile.is_admin));
   const CAPTACAO = [{ value: "proprio", label: "Captado pelo SDR" }, { value: "repassado", label: "Repassado pela A&M" }];
-  const ownerOptions = (owners) => owners.map((owner) => ({ value: owner.id, label: owner.nome + (owner.tipo === "sdr" ? " · SDR" : " · Parceiro") }));
+  const isProspect = (owner) => owner.situacao === "prospecto";
+  const activeOwners = (owners) => owners.filter((owner) => !isProspect(owner));
+  const ownerOptions = (owners) => activeOwners(owners).map((owner) => ({ value: owner.id, label: owner.nome + (owner.tipo === "sdr" ? " · SDR" : " · Parceiro") }));
 
   const ownerName = (owners, id) => (owners.find((owner) => owner.id === id) || {}).nome || "";
   const money = (value) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
@@ -310,5 +312,5 @@
     draw();
   }
 
-  window.CorexScreens.amLeads = { render, leadForm, isAdmin, ownerOptions, ownerName, formatCall, money, percent, dataTable, load, crmToolbar, ETAPAS, CAPTACAO };
+  window.CorexScreens.amLeads = { render, leadForm, isAdmin, ownerOptions, isProspect, activeOwners, ownerName, formatCall, money, percent, dataTable, load, crmToolbar, ETAPAS, CAPTACAO };
 })();

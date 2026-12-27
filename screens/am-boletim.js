@@ -4,6 +4,7 @@
   const rules = window.CorexAmRegras;
   const am = window.CorexScreens.amLeads;
   const TIPOS = [{ value: "sdr", label: "SDR" }, { value: "parceiro", label: "Parceiro" }];
+  const SITUACOES = [{ value: "ativo", label: "Contrato assinado" }, { value: "prospecto", label: "Prospecto, sem contrato assinado" }];
   const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
   const today = () => window.CorexSdr.localInputValue().slice(0, 10);
@@ -44,27 +45,51 @@
     const section = context.make("section", "form-section");
     const nome = ui.input("dono-nome", "text", data.nome || "", true);
     const tipo = ui.select("dono-tipo", TIPOS, data.tipo || "sdr");
-    tipo.disabled = Boolean(owner);
+    tipo.disabled = Boolean(owner) && !am.isProspect(owner);
+    const telefone = ui.input("dono-telefone", "tel", data.telefone || "", false);
+    telefone.placeholder = "(00) 00000-0000";
+    const local = ui.input("dono-local", "text", data.local || "", false);
+    local.placeholder = "Cidade ou estado";
+    const situacao = ui.select("dono-situacao", SITUACOES, data.situacao || "ativo");
+    const situacaoWrap = context.make("div");
     const start = data.inicio || (today() < rules.REGRAS.primeiroAno + "-01-01" ? rules.REGRAS.primeiroAno + "-01-01" : today());
     const inicio = ui.input("dono-inicio", "date", start, true);
     const fim = ui.input("dono-fim", "date", data.fim || start.slice(0, 4) + "-12-31", true);
     const forma = ui.select("dono-forma", [{ value: "mensal", label: "Mensal" }, { value: "semestral", label: "Semestral" }], data.bonus_meta_forma || "mensal");
     const formaWrap = context.make("div");
+    const contratoWrap = context.make("div");
     ui.field(context, section, "Nome", nome);
     ui.field(context, section, "Tipo", tipo);
-    ui.field(context, section, "Início do contrato", inicio);
-    ui.field(context, section, "Fim do contrato", fim);
+    ui.field(context, section, "Telefone", telefone);
+    ui.field(context, section, "Local", local);
+    ui.field(context, situacaoWrap, "Situação", situacao);
+    section.appendChild(situacaoWrap);
+    ui.field(context, contratoWrap, "Início do contrato", inicio);
+    ui.field(context, contratoWrap, "Fim do contrato", fim);
+    section.appendChild(contratoWrap);
     ui.field(context, formaWrap, "Recebe o bônus de meta mensal de forma", forma);
     section.appendChild(formaWrap);
-    const sync = () => { formaWrap.hidden = tipo.value !== "sdr"; };
+    const prospect = () => tipo.value === "parceiro" && situacao.value === "prospecto";
+    const sync = () => {
+      formaWrap.hidden = tipo.value !== "sdr";
+      situacaoWrap.hidden = tipo.value !== "parceiro";
+      contratoWrap.hidden = prospect();
+      inicio.required = !prospect();
+      fim.required = !prospect();
+    };
+    situacao.addEventListener("change", sync);
     tipo.addEventListener("change", sync);
     inicio.addEventListener("change", () => { if (inicio.value) fim.value = inicio.value.slice(0, 4) + "-12-31"; });
     sync();
     form.appendChild(section);
     formEnd(context, form, "Salvar cadastro", async () => {
-      if (fim.value < inicio.value) throw new Error("O fim do contrato não pode ser antes do início.");
+      const isProspect = prospect();
+      if (!isProspect && fim.value < inicio.value) throw new Error("O fim do contrato não pode ser antes do início.");
       await context.api.saveAmOwner(data.id, {
-        nome: nome.value.trim(), tipo: tipo.value, inicio: inicio.value, fim: fim.value,
+        nome: nome.value.trim(), tipo: tipo.value,
+        telefone: telefone.value.trim() || null, local: local.value.trim() || null,
+        situacao: isProspect ? "prospecto" : "ativo",
+        inicio: isProspect ? null : inicio.value, fim: isProspect ? null : fim.value,
         bonus_meta_forma: tipo.value === "sdr" ? forma.value : null,
       });
       context.closePanel();
@@ -245,7 +270,7 @@
     function draw() {
       context.clear(host);
       const month = monthSelect.value;
-      const measured = owners.map((owner) => ({ owner, ...rules.measure(owner, leads, sales, Number(month.slice(0, 4))) }));
+      const measured = am.activeOwners(owners).map((owner) => ({ owner, ...rules.measure(owner, leads, sales, Number(month.slice(0, 4))) }));
       const cards = measured.map((item) => ({ ...item, payments: item.payments.filter((payment) => rules.monthOf(payment.data) === month) }))
         .filter((item) => item.payments.length || item.owner.fim.slice(0, 7) >= month);
       const totalOf = (payments) => rules.cents(payments.reduce((sum, payment) => sum + payment.pagar, 0));
@@ -269,6 +294,7 @@
         host.appendChild(card);
       }
 
+      const prospects = owners.filter(am.isProspect);
       if (!cards.length) host.appendChild(context.make("div", "empty-state", owners.length ? "Ninguém com contrato ou pagamento neste mês." : "Cadastre o SDR ou o parceiro para abrir a medição."));
       cards.forEach(({ owner, rows, payments }) => {
         const card = context.make("section", "surface-card am-person");
@@ -277,6 +303,8 @@
         const title = context.make("h3", "", owner.nome + " ");
         title.appendChild(context.make("span", "badge neutral", owner.tipo === "sdr" ? "SDR" : "Parceiro"));
         name.append(title, context.make("p", "", "Contrato de " + day(owner.inicio) + " a " + day(owner.fim)));
+        const contact = [owner.telefone, owner.local].filter(Boolean).join(" · ");
+        if (contact) name.appendChild(context.make("p", "", contact));
         const total = context.make("div", "am-total");
         total.append(context.make("span", "", "A pagar no mês"), context.make("b", "", am.money(totalOf(payments))));
         head.append(name, total, button(context, "button-secondary", "Editar cadastro", () => context.openPanel(owner.nome, donoForm(context, owner, reload))));
@@ -285,6 +313,15 @@
         if (!payments.length) card.appendChild(context.make("p", "", "Nada a pagar neste mês."));
         host.appendChild(card);
       });
+
+      if (prospects.length) {
+        const card = context.make("section", "surface-card");
+        card.append(context.make("h3", "", "Prospectos de parceria"), context.make("p", "", "Ainda sem contrato assinado. Não recebem leads nem entram no pagamento."));
+        card.appendChild(am.dataTable(context, ["Nome", "Telefone", "Local", ""], prospects.map((owner) => ({
+          cells: [owner.nome, owner.telefone || "", owner.local || "", button(context, "button-secondary", "Editar cadastro", () => context.openPanel(owner.nome, donoForm(context, owner, reload)))],
+        }))));
+        host.appendChild(card);
+      }
 
       const rowBySale = new Map(measured.flatMap((item) => item.rows.map((row) => [row.sale.id, { ...row, owner: item.owner }])));
       const saleCard = context.make("section", "surface-card");

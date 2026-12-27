@@ -73,7 +73,7 @@
       const shown = base.filter((lead) => !ownerFilter.value || (ownerFilter.value === "sem" ? !lead.dono_id : lead.dono_id === ownerFilter.value))
         .sort((a, b) => b.data_entrada.localeCompare(a.data_entrada));
       count.textContent = shown.length === 1 ? "1 lead" : shown.length + " leads";
-      host.appendChild(boletim.metrics(context, owners.map((owner) => [owner.nome, String(base.filter((lead) => lead.dono_id === owner.id).length)])
+      host.appendChild(boletim.metrics(context, am.activeOwners(owners).map((owner) => [owner.nome, String(base.filter((lead) => lead.dono_id === owner.id).length)])
         .concat([["Sem dono", String(base.filter((lead) => !lead.dono_id).length)]])));
       if (!shown.length) {
         host.appendChild(context.make("div", "empty-state", "Nenhum lead encontrado."));
