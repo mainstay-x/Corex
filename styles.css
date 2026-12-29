@@ -1220,7 +1220,8 @@ textarea:focus {
   .sidebar-collapse { display: none; }
   .mobile-menu { display: inline-grid; }
   .topbar { min-height: 78px; padding: 15px 18px; }
-  .workspace { padding: 18px; }
+  .workspace-frame { height: 100vh; height: 100dvh; }
+  .workspace { height: 100%; padding: 18px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
   .workspace-layout { position: relative; display: block; overflow: hidden; }
   .context-panel {
     position: absolute;
@@ -2137,6 +2138,15 @@ html[data-env="am"] .workspace-layout { background: linear-gradient(180deg, #f1e
   .sidebar,
   .mobile-menu { display: none !important; }
   .topbar-logo { display: none; }
+  .topbar { gap: 10px; min-width: 0; }
+  .topbar-title { flex: 1 1 auto; min-width: 0; }
+  .topbar h1 { overflow: hidden; font-size: 22px; text-overflow: ellipsis; white-space: nowrap; }
+  .switch-env-top { flex: none; margin-left: auto; }
+}
+@media (max-width: 600px) {
+  .page-back { padding: 0 12px; }
+  .switch-env-top { padding: 0 12px; }
+  #switch-env-label { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .nucleo-obj,
