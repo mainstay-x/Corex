@@ -27,6 +27,7 @@
     { name: "Floresta", root: "#1d4d36", branches: ["#2f8f4e", "#7a9a2e", "#a0713a", "#5c8a5a", "#c19a3b", "#6b4f3a"] },
     { name: "Pôr do sol", root: "#7a1f3d", branches: ["#f08c00", "#ee6a55", "#c2365a", "#f4b13c", "#d9534f", "#a8325e"] },
     { name: "Aurora", root: "#3d2a7a", branches: ["#9c36b5", "#d6459b", "#5b6ee1", "#7b4fd1", "#e36fb0", "#3f8fe0"] },
+    { name: "Neon", root: "#4d8fa8", branches: ["#8b5cf6", "#22b0e8", "#ec3a8b", "#20b89a", "#f59e0b", "#5b7cfa"] },
     { name: "Grafite", root: "#2b3340", branches: ["#6b7a90", "#4f6b8a", "#8a96a8", "#3f4a5c", "#7c8aa0", "#5a6a7a"] },
   ];
   const BRANCH_COLORS = ["#0878e8", "#1f9d55", "#f08c00", "#e03131", "#9c36b5", "#0e9aa7", "#6b7a90"];
@@ -174,6 +175,13 @@
     return Object.assign({ id: uuid(), parentId, sortOrder, side: null, text: "", note: null, color: null, bold: false, font: null, fontSize: null, collapsed: false, markers: {} }, fields || {});
   }
 
+  // Modelo do mapa (claro ou escuro): escolha de cada pessoa, guardada por mapa neste navegador.
+  const LAYOUT_KEY = "corex-mindmap-modelo-";
+
+  function readLayout(boardId) {
+    try { return window.localStorage.getItem(LAYOUT_KEY + boardId) === "escuro"; } catch (_e) { return false; }
+  }
+
   const RECORDING_KEY = "corex-mindmap-gravacao";
 
   function readRecordingPrefs() {
@@ -256,6 +264,7 @@
     this.spaceDown = false;
     this.listeners = [];
     this.pendingKey = "corex-mindmap-pending-" + this.boardId;
+    this.dark = readLayout(this.boardId);
     this.loadPending();
     this.build();
   }
@@ -586,6 +595,10 @@
     const recordButton = this.iconButton("Gravar", "Modo gravação: a câmera em tela cheia com o mapa por cima", () => this.startRecording());
     recordButton.classList.add("mm-text-button");
     header.appendChild(recordButton);
+    this.layoutButton = this.iconButton("", "Trocar entre o modelo claro e o escuro", () => this.setDark(!this.dark));
+    this.layoutButton.classList.add("mm-text-button");
+    header.appendChild(this.layoutButton);
+    this.paintLayout();
     const exportButton = this.iconButton("Exportar", "Exportar o mapa como OPML", () => this.exportOpml());
     exportButton.classList.add("mm-text-button");
     header.appendChild(exportButton);
@@ -639,6 +652,30 @@
     this.dock.append(header, historyPanel, layers);
     this.buildRecording();
     this.root.append(this.bar, this.popover, zoomPanel, this.presentExit, this.recPanel);
+  };
+
+  MindMap.prototype.paintLayout = function () {
+    this.root.classList.toggle("mm-dark", this.dark);
+    this.layoutButton.textContent = this.dark ? "Modelo claro" : "Modelo escuro";
+  };
+
+  MindMap.prototype.setDark = function (dark) {
+    this.finishEditing();
+    this.dark = dark;
+    try { window.localStorage.setItem(LAYOUT_KEY + this.boardId, dark ? "escuro" : "claro"); } catch (_e) { /* sem armazenamento local */ }
+    this.paintLayout();
+    this.renderAll();
+    this.fitAll();
+    this.stage.focus({ preventScroll: true });
+  };
+
+  // Número do ramo principal no modelo escuro: lado direito de cima para baixo, depois o esquerdo.
+  // Título que já começa com número fica sem.
+  MindMap.prototype.branchNumber = function (id) {
+    if (/^\s*\d/.test(this.nodes.get(id).text)) return "";
+    const all = this.children(this.rootId());
+    const ordered = all.filter((kid) => this.sideOf(kid) !== "left").concat(all.filter((kid) => this.sideOf(kid) === "left"));
+    return String(ordered.indexOf(id) + 1).padStart(2, "0") + ".";
   };
 
   MindMap.prototype.mount = function () {
@@ -793,7 +830,10 @@
     const plain = this.colorOf(id) === PLAIN;
     el.classList.toggle("mm-plain", plain);
     el.style.setProperty("--mm-color", this.shownColor(id));
-    if (depth === 0 && !plain) el.style.color = readableOn(this.colorOf(id));
+    const number = this.dark && depth === 1 ? this.branchNumber(id) : "";
+    if (number) parts.text.dataset.number = number;
+    else delete parts.text.dataset.number;
+    if (depth === 0 && !plain && !this.dark) el.style.color = readableOn(this.colorOf(id));
     else el.style.color = "";
     el.setAttribute("aria-label", node.text || "Tópico sem texto");
     if (!(this.editing && this.editing.id === id)) parts.text.textContent = node.text;
@@ -900,6 +940,10 @@
     const root = this.rootId();
     if (!root) return;
     const visible = visibleSet || new Set(this.els.keys());
+    const hGap = this.dark ? 72 : H_GAP;
+    const vGap = this.dark ? 18 : V_GAP;
+    const hGapRoot = this.dark ? 110 : H_GAP;
+    const vGapRoot = this.dark ? 72 : V_GAP_ROOT;
     const size = new Map();
     visible.forEach((id) => {
       const el = this.els.get(id);
@@ -910,7 +954,7 @@
       const kids = this.visibleChildren(id);
       const own = size.get(id).h;
       if (!kids.length) { sub.set(id, own); return own; }
-      const gap = this.nodes.get(id).parentId ? V_GAP : V_GAP_ROOT;
+      const gap = this.nodes.get(id).parentId ? vGap : vGapRoot;
       const total = kids.reduce((sum, kid) => sum + subtree(kid), 0) + gap * (kids.length - 1);
       const value = Math.max(own, total);
       sub.set(id, value);
@@ -923,12 +967,12 @@
       this.pos.set(id, { x, y: centerY - s.h / 2, w: s.w, h: s.h, dir });
       const kids = this.visibleChildren(id);
       if (!kids.length) return;
-      const total = kids.reduce((sum, kid) => sum + sub.get(kid), 0) + V_GAP * (kids.length - 1);
+      const total = kids.reduce((sum, kid) => sum + sub.get(kid), 0) + vGap * (kids.length - 1);
       let cursor = centerY - total / 2;
       kids.forEach((kid) => {
         const h = sub.get(kid);
-        place(kid, dir === "right" ? x + s.w + H_GAP : x - H_GAP, cursor + h / 2, dir);
-        cursor += h + V_GAP;
+        place(kid, dir === "right" ? x + s.w + hGap : x - hGap, cursor + h / 2, dir);
+        cursor += h + vGap;
       });
     };
     const rs = size.get(root);
@@ -938,12 +982,12 @@
       const list = rootKids.filter((id) => (this.nodes.get(id).side === "left" ? "left" : "right") === side);
       if (!list.length) return;
       list.forEach((id) => subtree(id));
-      const total = list.reduce((sum, id) => sum + sub.get(id), 0) + V_GAP_ROOT * (list.length - 1);
+      const total = list.reduce((sum, id) => sum + sub.get(id), 0) + vGapRoot * (list.length - 1);
       let cursor = -total / 2;
       list.forEach((id) => {
         const h = sub.get(id);
-        place(id, side === "right" ? rs.w / 2 + H_GAP : -rs.w / 2 - H_GAP, cursor + h / 2, side);
-        cursor += h + V_GAP_ROOT;
+        place(id, side === "right" ? rs.w / 2 + hGapRoot : -rs.w / 2 - hGapRoot, cursor + h / 2, side);
+        cursor += h + vGapRoot;
       });
     });
     this.pos.forEach((p, id) => {
@@ -961,7 +1005,7 @@
       const p = this.pos.get(node.parentId);
       if (!p) return;
       const right = c.dir === "right";
-      const inset = this.recording ? 0 : 6;
+      const inset = this.recording || this.dark ? 0 : 6;
       const sx = p.dir === "center" ? (right ? p.x + p.w - inset : p.x + inset) : (right ? p.x + p.w : p.x);
       const sy = p.y + p.h / 2;
       const ex = right ? c.x : c.x + c.w;
@@ -969,14 +1013,24 @@
       const dx = (ex - sx) / 2;
       const depth = this.depth(id);
       const path = svgEl("path", {
-        d: "M" + sx + " " + sy + " C" + (sx + dx) + " " + sy + " " + (ex - dx) + " " + ey + " " + ex + " " + ey,
+        d: this.dark && p.dir === "center" && (ey < p.y || ey > p.y + p.h)
+          ? this.rootCurve(p, ex, ey, right)
+          : "M" + sx + " " + sy + " C" + (sx + dx) + " " + sy + " " + (ex - dx) + " " + ey + " " + ex + " " + ey,
         fill: "none",
         stroke: this.shownColor(id),
         "stroke-width": depth === 1 ? 2 : depth === 2 ? 1.5 : 1,
         "stroke-linecap": "round",
       });
+      path.style.setProperty("--mm-color", this.shownColor(id));
       this.links.appendChild(path);
     });
+  };
+
+  // Modelo escuro: o ramo acima ou abaixo do tema central sai do topo ou da base dele.
+  MindMap.prototype.rootCurve = function (p, ex, ey, right) {
+    const sx = right ? p.x + p.w - Math.min(p.w * 0.3, 90) : p.x + Math.min(p.w * 0.3, 90);
+    const sy = ey < p.y ? p.y : p.y + p.h;
+    return "M" + sx + " " + sy + " C" + (sx + (ex - sx) * 0.3) + " " + (sy + (ey - sy) * 0.3) + " " + (sx + (ex - sx) * 0.4) + " " + ey + " " + ex + " " + ey;
   };
 
   // Vista
@@ -989,7 +1043,7 @@
   MindMap.prototype.updateView = function (skipSave) {
     const z = this.view.zoom;
     this.world.style.transform = "scale(" + z + ") translate(" + -this.view.x + "px, " + -this.view.y + "px)";
-    let gap = 24;
+    let gap = this.dark ? 48 : 24;
     while (gap * z < 12) gap *= 4;
     while (gap * z > 96) gap /= 4;
     const size = gap * z;

@@ -2342,3 +2342,31 @@ html[data-env="am"] .metric::before { background: linear-gradient(var(--blue-500
 /* Briefing: convite por modelo de WhatsApp. */
 .template-groups { display: grid; gap: 6px; margin: 10px 0; }
 .template-summary { margin: 8px 0 10px; color: var(--muted); font-size: 13px; }
+
+/* Mapa mental: modelo escuro */
+.mm-dark .mm-stage { background-color: #0a0c11; background-image: linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px); }
+.mm-dark .mm-node { --mm-glow: color-mix(in srgb, var(--mm-color) 82%, #fff); padding: 12px 30px 14px 16px; border: 1.5px solid rgba(255, 255, 255, 0.17); border-radius: 12px; background: linear-gradient(160deg, #2c3037, #1b1e24); color: #eef1f5; font-weight: 500; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+.mm-dark .mm-node.mm-ln:not(.mm-drop-after)::after { content: ""; position: absolute; right: 11px; bottom: 11px; width: 8px; height: 8px; border-radius: 50%; background: var(--mm-glow); box-shadow: 0 0 8px color-mix(in srgb, var(--mm-glow) 60%, transparent); }
+.mm-dark .mm-node.mm-l1 { min-width: 150px; padding: 16px 24px 16px 20px; border: 1.5px solid color-mix(in srgb, var(--mm-glow) 80%, transparent); border-radius: 14px; background: linear-gradient(165deg, rgba(255, 255, 255, 0.16), transparent 45%), linear-gradient(color-mix(in srgb, var(--mm-color) 26%, #22252c), color-mix(in srgb, var(--mm-color) 40%, #1b1e24)); color: #fff; font-size: 16px; font-weight: 700; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 34px color-mix(in srgb, var(--mm-glow) 42%, transparent), 0 0 8px color-mix(in srgb, var(--mm-glow) 35%, transparent); }
+.mm-dark .mm-node.mm-root { padding: 28px 44px; border: 2px solid rgba(255, 255, 255, 0.62); border-radius: 60px; background: linear-gradient(175deg, rgba(255, 255, 255, 0.2), transparent 42%, transparent 70%, rgba(255, 255, 255, 0.1)), color-mix(in srgb, var(--mm-color) 14%, #30353d); color: #fff; font-size: 21px; font-weight: 700; text-align: center; box-shadow: inset 0 0 18px rgba(255, 255, 255, 0.12), 0 0 44px color-mix(in srgb, var(--mm-glow) 45%, transparent); }
+.mm-dark .mm-l1:not(.is-editing) .mm-text, .mm-dark .mm-root:not(.is-editing) .mm-text { text-transform: uppercase; }
+.mm-dark .mm-root .mm-text { max-width: 420px; }
+.mm-dark .mm-node.mm-root.mm-size-enorme .mm-text { max-width: 620px; }
+.mm-dark .mm-node.mm-l1.mm-size-enorme .mm-text { max-width: 350px; }
+.mm-dark .mm-node.mm-l1:not(.is-editing) .mm-text[data-number]::before { content: attr(data-number); display: block; width: fit-content; margin: 0 0 6px; padding: 3px 9px; border-radius: 7px; background: color-mix(in srgb, var(--mm-color) 88%, #fff); color: #fff; font: 700 14px/1.3 "DM Sans", sans-serif; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); opacity: 1; }
+.mm-dark .mm-node.is-selected { box-shadow: 0 0 0 2px #0a0c11, 0 0 0 4px #4da3ff; }
+.mm-dark .mm-links path { stroke: color-mix(in srgb, var(--mm-color) 62%, #cfd6e0); stroke-opacity: 0.85; }
+.mm-dark .mm-toggle { background: #1b1e24; color: #fff; border-color: var(--mm-glow); }
+.mm-dark .wb-panel { --ink: #e8ecf2; --muted: #9aa4b2; --line: rgba(255, 255, 255, 0.14); background: #1a1d23; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); }
+.mm-dark .wb-panel .wb-icon-button:hover:not(:disabled), .mm-dark .wb-panel .wb-menu-item:hover { background: rgba(255, 255, 255, 0.09); }
+.mm-dark .wb-panel .wb-icon-button.active, .mm-dark .wb-panel .wb-menu-item.active { background: rgba(77, 163, 255, 0.24); color: #9fcbff; }
+.mm-dark .wb-panel .mm-marker-button { color: #c5ccd6; }
+.mm-dark .wb-panel .mm-text-button { background: rgba(255, 255, 255, 0.06); }
+.mm-app.mm-dark.is-recording .mm-stage { background: none; }
+.mm-dark.is-recording:not(.is-rec-white) .mm-node.mm-ln { background: rgba(24, 27, 33, 0.74); }
+.mm-dark.is-recording:not(.is-rec-white) .mm-node.mm-l1 { background: linear-gradient(165deg, rgba(255, 255, 255, 0.16), transparent 45%), color-mix(in srgb, color-mix(in srgb, var(--mm-color) 36%, #15181e) 78%, transparent); }
+.mm-dark.is-recording:not(.is-rec-white) .mm-node.mm-root { background: linear-gradient(175deg, rgba(255, 255, 255, 0.2), transparent 42%), rgba(30, 35, 43, 0.76); }
+.mm-dark.is-recording:not(.is-rec-white) .mm-links path { stroke: var(--mm-color); stroke-opacity: 1; }
+.mm-app.mm-dark.is-rec-white .mm-links path { stroke: #fff; stroke-opacity: 1; }
+.mm-app.mm-dark.is-rec-white .mm-node.mm-ln::after { display: none; }
+.mm-app.mm-dark.is-rec-white .mm-node.mm-l1 .mm-text[data-number]::before { background: #fff; color: #0d1b2e; text-shadow: none; }
